@@ -108,5 +108,5 @@ npx serve
 
 ## Thanks to
 
-- [Barlow](https://github.com/jpt/barlow), the font by Jeremy Tribby ([SIL Open Font License](fonts/OFL.txt))
+- [Barlow](https://github.com/jpt/barlow), the font by Jeremy Tribby ([SIL Open Font License](assets/fonts/OFL.txt))
 - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), the tool that made the voices (Apache License 2.0)

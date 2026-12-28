@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.woff2 binary
 *.png binary
+# recorded sound, not code: left out of the language statistics
+assets/voices/*.js linguist-generated

@@ -1030,7 +1030,7 @@
     vload = null,
     cache = {};
   const NOVOICE = "The voice did not load. Check your internet and tap Start again, or use Coach me.";
-  /* voices/<id>.js holds one voice. To add one, put its file there, list it here and in sw.js */
+  /* assets/voices/<id>.js holds one voice. To add one, put its file there, list it here and in sw.js */
   const VOICES = [
     ["bella", "Bella", "Female, high energy"],
     ["grace", "Grace", "Female, warm"],
@@ -1043,7 +1043,7 @@
   const fetchVoice = (id) =>
     new Promise((ok, no) => {
       const s = document.createElement("script");
-      s.src = "voices/" + id + ".js";
+      s.src = "assets/voices/" + id + ".js";
       s.onload = () => {
         s.remove();
         const got = inbox[id];
