@@ -447,9 +447,12 @@
     talk = talk.slice(-12);
     talkEnd = at;
   }
+  /* the word for each part of a rep. The voice leads the movement; the count is on the screen */
+  const wordOf = (e, k) => ({ down: /Pull|Lift|Curl|Push up|Press/.test(e.v || "Lift") ? "lower" : "return", hold: "hold", up: slug(e.v || "Lift") })[k];
   function cue(p) {
     if (p.k === "down") beep(330);
     if (p.k === "up" || p.k === "one") beep(880);
+    if (/down|up/.test(p.k)) say([wordOf(ex(), p.k)]);
     if (p.k === "go") {
       beep(880, 0.3);
       say(["go"]);
@@ -504,9 +507,9 @@
     } else q.push({ k: "tap", s: 1e6, rep: 0 });
     begin(q);
   }
-  function count() {
+  function count(quiet) {
     reps++;
-    say([reps]);
+    if (!quiet) say([reps]);
     if (!voice) beep(1040, 0.08);
   }
   function finish() {
@@ -565,7 +568,7 @@
       draw();
       return;
     }
-    if (p.last) count();
+    if (p.last) count(p.k !== "one");
     if (run.i + 1 >= run.q.length) return finish();
     run.i++;
     run.end += run.q[run.i].s * 1000;
@@ -1193,8 +1196,7 @@
     if (cache.key === key) return cache;
     const ev = [],
       q = [],
-      o = order(e).length ? order(e) : ["up"],
-      V = e.v || "Lift";
+      o = order(e).length ? order(e) : ["up"];
     let t = 0;
     const spk = (at, ...ks) => {
         for (const k of ks)
@@ -1225,11 +1227,6 @@
     }
     seg("ready", a, { rep: 1 });
     /* the set */
-    const word = {
-      down: /Pull|Lift|Curl|Push up|Press/.test(V) ? "lower" : "return",
-      hold: "hold",
-      up: slug(V),
-    };
     if (timed(e)) {
       const T = e.hold,
         k = o[0],
@@ -1248,23 +1245,12 @@
       seg(k, T, { rep: 1 });
     } else
       for (let r = 1; r <= e.reps; r++)
-        o.forEach((k, j) => {
-          const n = Math.max(1, secs(e, k)),
-            first = j === 0,
-            last = j === o.length - 1,
-            endSay =
-              o.length > 1 &&
-              Math.max(1, secs(e, o[o.length - 1])) >= 1.6;
+        o.forEach((k) => {
+          const n = Math.max(1, secs(e, k));
           tone(t, k === "down" ? 330 : k === "hold" ? 580 : 880);
           if (k === "hold") tone(t + 0.13, 580);
-          if (k === "one") spk(t + 0.05, r);
-          else if (endSay) {
-            spk(t + 0.05, word[k]);
-            if (last) spk(t + n - 0.85, r);
-          } else if (first) {
-            const z = spk(t + 0.05, r);
-            if (n >= 1.6) spk(z + 0.05, word[k]);
-          } else spk(t + 0.05, word[k]);
+          /* steady moves, such as arm circles, have no words to follow: there the number keeps the beat */
+          spk(t + 0.05, k === "one" ? r : wordOf(e, k));
           seg(k, n, { rep: r });
         });
     const setEnd = t;
