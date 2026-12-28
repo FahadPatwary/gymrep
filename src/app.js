@@ -1304,7 +1304,7 @@
       m.metadata = new MediaMetadata({
         title: e.name,
         artist: `${e.g}, set ${Math.min(e.sets, (done[e.id] || 0) + 1)} of ${e.sets}`,
-        album: "Gym rep coach",
+        album: "Gymrep",
       });
     } catch {}
     const h = {
@@ -1548,7 +1548,7 @@
     const tab = to === "history" || to === "music" ? "profile" : to;
     for (const a of document.querySelectorAll("nav a"))
       a.hash === "#" + tab ? a.setAttribute("aria-current", tab === to ? "page" : "true") : a.removeAttribute("aria-current");
-    document.title = TITLES[to] + " - Gym rep coach";
+    document.title = TITLES[to] + " - Gymrep";
     if (to === "plan") {
       if (from !== "plan" && !s) pd = dn;
       openForm();
@@ -3219,7 +3219,7 @@
       kids.push(at + " 0 R");
     }
     const font = (b) => `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${b} /Encoding /WinAnsiEncoding >>`,
-      objs = ["<< /Type /Catalog /Pages 2 0 R /Lang (en) >>", `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${kids.length} >>`, font(""), font("-Bold"), "<< /Title (Workout plan) /Producer (Rep coach) >>", ...out];
+      objs = ["<< /Type /Catalog /Pages 2 0 R /Lang (en) >>", `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${kids.length} >>`, font(""), font("-Bold"), "<< /Title (Workout plan) /Producer (Gymrep) >>", ...out];
     let s = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
     const where = objs.map((o, i) => {
         const w = s.length;
@@ -4016,7 +4016,7 @@
       s = song();
     if (!m || !s || run?.ear || ownApp()) return;
     try {
-      m.metadata = new MediaMetadata({ title: s.name, artist: "My music", album: "Gym rep coach" });
+      m.metadata = new MediaMetadata({ title: s.name, artist: "My music", album: "Gymrep" });
     } catch {}
     const h = { play: () => playSong(), pause: () => pauseSong(true), nexttrack: () => nextSong(1), previoustrack: () => back1() };
     for (const k in h)

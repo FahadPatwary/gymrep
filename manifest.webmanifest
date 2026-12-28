@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Gym rep coach",
-  "short_name": "Rep coach",
+  "name": "Gymrep",
+  "short_name": "Gymrep",
   "description": "A gym timer that counts reps and tells you when to lower, hold and lift. Works offline.",
   "lang": "en",
   "start_url": "./",
