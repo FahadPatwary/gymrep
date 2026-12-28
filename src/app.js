@@ -510,7 +510,9 @@
     if (!voice) beep(1040, 0.08);
   }
   function finish() {
-    const e = ex();
+    const e = ex(),
+      /* the time was up while the phone slept: the rest began then, not now */
+      late = run && !run.paused && timed(e) ? Math.max(0, now() - run.end) : 0;
     record(
       e,
       !run
@@ -532,7 +534,10 @@
     beep(660, 0.15);
     beep(990, 0.3, 0.17);
     if (mode === "ear") r = 0;
-    if (r) begin([{ k: "rest", s: r }]);
+    if (r) {
+      begin([{ k: "rest", s: r }]);
+      run.end -= late;
+    }
     const next = after(e.id) ? named(ex()) : ["workout-complete-well-done"];
     say(["set-done", ...(r && cur === e.id ? resting(r) : next)], true);
     if (!after(e.id)) musicEnd(5000);
@@ -570,6 +575,7 @@
   }
   function tick() {
     mixer();
+    keepRun();
     if (run?.ear) return sync();
     const t = now(),
       gap = t - lastTick;
@@ -583,7 +589,8 @@
     }
     if (!run || run.paused) return;
     const p = run.q[run.i];
-    if (gap > 2000 && !/rest|tap|go/.test(p.k)) {
+    /* reps wait for the person after the phone slept; a timed exercise follows the clock */
+    if (gap > 2000 && !/rest|tap/.test(p.k) && !timed(ex())) {
       run.left = Math.max(200, run.end - t + gap);
       run.paused = true;
       draw();
@@ -822,7 +829,7 @@
   function press() {
     if (!ex()) return go("plan/add");
     if (run?.ear) {
-      au.paused ? au.play().catch(() => {}) : au.pause();
+      run.paused ? earOn() : earOff();
       return;
     }
     if (!run && finished()) return go("today");
@@ -928,7 +935,47 @@
   setInterval(tick, 60);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && run && (!run.ear || ownApp())) wake();
+    if (!document.hidden) {
+      catchUp();
+      tick();
+    }
   });
+
+  /* a running timer is also written down, so it goes on when the phone closes the app */
+  const RUN = "rep-coach-run";
+  let kept2 = null;
+  function keepRun() {
+    const e = run && ex(),
+      p = run?.q[run.i];
+    let x = null;
+    if (e && timed(e) && /ready|go|hold/.test(p.k) && !(run.ear && run.counted)) {
+      const ms = (run.paused ? run.left : run.end - now()) + (p.k === "ready" ? e.hold * 1000 : 0);
+      x = { id: e.id, day, set: done[e.id] || 0, hold: e.hold, end: now() + ms, left: run.paused ? ms : 0 };
+    }
+    if (!x && !kept2) return;
+    if (x && kept2 && x.id === kept2.id && x.set === kept2.set && !x.left === !kept2.left && Math.abs(x.left ? x.left - kept2.left : x.end - kept2.end) < 1000) return;
+    kept2 = x;
+    try {
+      x ? localStorage.setItem(RUN, JSON.stringify(x)) : localStorage.removeItem(RUN);
+    } catch {}
+  }
+  function openRun() {
+    let x = null;
+    try {
+      x = JSON.parse(localStorage.getItem(RUN) || "null");
+      localStorage.removeItem(RUN);
+    } catch {}
+    const e = x && all().find((e) => e.id === x.id);
+    if (!e || run || !timed(e) || x.day !== day || (done[e.id] || 0) !== x.set || e.hold !== x.hold || !(x.end > now() - RESTED)) return;
+    cur = e.id;
+    run = { q: [{ k: order(e)[0], s: e.hold, rep: 1 }], i: 0, end: x.end, left: x.left, paused: !!x.left };
+    lastTick = now();
+    lastSec = -1;
+    if (!run.paused && run.end <= now()) {
+      finish();
+      tell1(`Your time for ${e.name} is up. The set is saved.`);
+    }
+  }
 
   /* earbuds: each set and its rest is one real audio track, so it keeps playing with the phone locked.
  Lines are recorded whole ("Set two of three") so they sound natural; joined words are only the fallback */
@@ -1312,8 +1359,8 @@
       });
     } catch {}
     const h = {
-      play: () => au.play(),
-      pause: () => au.pause(),
+      play: () => (run?.ear ? earOn() : au.play()),
+      pause: () => (run?.ear ? earOff() : au.pause()),
       nexttrack: skip,
       previoustrack: () => {
         if (run?.ear) seek(run.q[run.i].k === "rest" ? run.setEnd : 0);
@@ -1358,6 +1405,8 @@
       left: T.q[0].s * 1000,
       paused: false,
       counted: false,
+      pos: 0,
+      at: now(),
     };
     musicGo();
     if (au === mixAu) Object.assign(mixAu, { ev: T.ev, dur: T.dur });
@@ -1378,10 +1427,59 @@
     draw();
   }
   function seek(t) {
-    try {
-      au.currentTime = t + 0.01;
-    } catch {}
+    toAudio(t + 0.01);
     sync();
+  }
+  function toAudio(t) {
+    try {
+      au.currentTime = t;
+    } catch {}
+    run.pos = t;
+    run.at = now();
+  }
+  /* pause and go on, by the person: on the screen, with an earbud or on the lock screen */
+  function earOff() {
+    const c = place();
+    run.hand = true;
+    au.pause();
+    if (Math.abs(au.currentTime - c) > 0.5) toAudio(c);
+    sync();
+  }
+  function earOn() {
+    const c = place();
+    run.hand = false;
+    if (Math.abs(au.currentTime - c) > 0.5) toAudio(c);
+    run.pos = c;
+    run.at = now();
+    au.play().catch(() => {});
+    sync();
+  }
+  /* timed exercises and rests follow the real clock once the sound has started: a phone that sleeps or stops the sound does not stop the time */
+  const clocked = () => run.went && !run.hand && (timed(ex()) || run.q[run.i].k === "rest");
+  const total1 = () => run.q.at(-1).t + run.q.at(-1).s;
+  /* where the set is now, in seconds from its start */
+  function place() {
+    const c = au.currentTime,
+      t = run.pos + (now() - run.at) / 1000;
+    if (c > 0.2) run.went = true;
+    /* the clock is set by the sound only while the sound is really moving */
+    if (clocked()) {
+      const moved = c !== run.heard;
+      run.heard = c;
+      if (au.paused || t - c > 1.5) return Math.max(t, c);
+      if (!moved) return c;
+    }
+    run.pos = c;
+    run.at = now();
+    return c;
+  }
+  /* back on the screen: the voice goes on from where the clock is */
+  function catchUp() {
+    if (!run?.ear || !clocked()) return;
+    const t = place();
+    if (t >= total1()) return;
+    if (t - au.currentTime > 1.5) toAudio(t);
+    if (au.paused) au.play().catch(() => {});
   }
   function skip() {
     if (!run?.ear) return;
@@ -1416,15 +1514,17 @@
   }
   function sync() {
     if (!run?.ear) return;
-    const c = au.currentTime,
+    const c = place(),
       q = run.q;
     let i = q.length - 1;
     while (i && c < q[i].t) i--;
     run.i = i;
     run.left = Math.max(0, (q[i].t + q[i].s - c) * 1000);
     run.end = now() + run.left;
-    run.paused = au.paused && !au.ended;
+    run.paused = au.paused && !au.ended && !clocked();
     if (c >= run.setEnd) credit();
+    /* the rest is over but no sound says so: soon after, go on; much later, wait for the person */
+    if (c >= total1() + 0.5) return c > total1() + 10 ? stop() : next();
     draw();
   }
   for (const x of [fileAu, mixAu]) {
@@ -1581,7 +1681,7 @@
       paused = run.paused || p.k === "tap";
     let stopIt = false;
     if (!paused) {
-      if (run.ear) au.pause();
+      if (run.ear) earOff();
       else {
         run.left = run.end - now();
         run.paused = true;
@@ -2294,7 +2394,7 @@
     const p = run && run.q[run.i];
     /* a rest may run on, unless the voice would start the next set by itself */
     if (p && !run.paused && p.k !== "tap" && (run.ear || p.k !== "rest")) {
-      if (run.ear) au.pause();
+      if (run.ear) earOff();
       else {
         run.left = run.end - now();
         run.paused = true;
@@ -4619,6 +4719,7 @@
   $("tour").addEventListener("close", markSeen);
 
   const boot = () => {
+    openRun();
     list();
     draw();
     route();
