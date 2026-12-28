@@ -447,10 +447,24 @@ textarea { display: block; width: 100%; padding: 12px; border: 1px solid var(--s
 #wkD span { display: grid; justify-items: center; gap: 5px; color: var(--soft); font-size: 14px; font-weight: 500; line-height: 1.2; }
 #wkD i { display: grid; place-items: center; width: min(40px, 100%); aspect-ratio: 1; border-radius: 50%; background: var(--fill); color: var(--ink); font-style: normal; font-weight: 600; font-size: 16px; }
 #wkD .next i { background: none; border: 2px solid var(--line); color: var(--soft); }
-#wkD .did i { background: var(--y); color: #18181a; }
+/* the water: it rises to --y1, two waves drift inside, and the wet part of the number turns dark (--y2) */
+#wkD i { position: relative; overflow: hidden; isolation: isolate; }
+#wkD i > * { grid-area: 1 / 1; }
+#wkD i b { display: grid; place-items: center; width: 100%; height: 100%; font: inherit; }
+#wkD i b:has(+ em) { z-index: 2; clip-path: inset(0 0 calc(100% - var(--y2)) 0); animation: dry 1.5s var(--d) cubic-bezier(0.25, 0.8, 0.3, 1) backwards; }
+#wkD i .wet { z-index: 2; color: #18181a; clip-path: inset(var(--y2) 0 0 0); animation: wet 1.5s var(--d) cubic-bezier(0.25, 0.8, 0.3, 1) backwards; }
+#wkD em { position: absolute; z-index: 1; inset: 0; transform: translateY(var(--y1)); animation: rise 1.5s var(--d) cubic-bezier(0.25, 0.8, 0.3, 1) backwards; }
+#wkD em svg { position: absolute; left: 0; top: 0; width: 200%; height: 120%; fill: var(--y); stroke: none; animation: drift 2.6s var(--d) cubic-bezier(0.3, 0.6, 0.4, 1) backwards; }
+#wkD em svg:first-child { top: -5%; opacity: 0.45; animation-direction: reverse; }
+#wkD .tdy em svg { animation: drift 3.2s linear infinite; }
+#wkD .tdy em svg:first-child { animation: drift 4.6s linear infinite reverse; }
+@keyframes rise { from { transform: translateY(106%); } }
+@keyframes dry { from { clip-path: inset(0); } }
+@keyframes wet { from { clip-path: inset(100% 0 0 0); } }
+@keyframes drift { to { transform: translateX(-50%); } }
 #wkD .tdy { color: var(--ink); font-weight: 700; }
-#wkD .tdy i { outline: 2px solid var(--ink); outline-offset: 2px; }
-#wkD svg { width: 60%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+#wkD .tdy > i { outline: 2px solid var(--ink); outline-offset: 2px; }
+#wkD b svg { width: 60%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .gbar { margin-top: 14px; }
 .gbar > div { height: 10px; border-radius: 5px; overflow: hidden; background: var(--fill); }
 .gbar i { display: block; height: 100%; border-radius: 5px; background: light-dark(#18181a, var(--y)); }

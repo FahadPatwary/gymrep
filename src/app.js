@@ -288,6 +288,8 @@
       log.push(w);
     }
     w.z = lastAt = t;
+    /* what the whole day asked for, so Profile can tell how much of it was done */
+    w.pl = Object.fromEntries(all().map((x) => [x.id, x.sets]));
     w.s.push({ i: e.id, x: e.name, g: e.g, [timed(e) ? "q" : "r"]: n, w: hasW(e) ? wt[e.id] || 0 : 0, t });
     saveLog();
   }
@@ -3848,25 +3850,52 @@
     return `<svg class="bod" viewBox="${low ? "22 44 56 56" : "20 1 60 60"}" aria-hidden="true"><circle class="b1" cx="50" cy="11" r="8"/><path class="b1" d="M46 17h8v7l12 3q3 1 2 5l-5 17 1 16H36l1-16-5-17q-1-4 2-5l12-3z"/><path class="lm" style="stroke-width:9" d="M35 30L29 44 26 60M65 30l6 14 3 16"/><path class="lm" style="stroke-width:12" d="M43 65L41 82M57 65l2 17"/><path class="lm" style="stroke-width:9" d="M41 80L40 97M59 80l1 17"/><path class="tp" d="${TAPE[k]}"/></svg>`;
   }
 
-  /* Monday to Sunday: a day is filled when a workout was saved on it */
+  /* how much of its day a workout did: [sets done, sets asked]. Extra sets of one exercise do not count for another.
+     Workouts from before version 36 did not save the plan, so the plan of today is used for them */
+  function dayPart(w) {
+    if (w.pl) {
+      const n = {};
+      for (const s of w.s) n[s.i] = (n[s.i] || 0) + 1;
+      return Object.entries(w.pl).reduce(([a, b], [i, sets]) => [a + Math.min(sets, n[i] || 0), b + sets], [0, 0]);
+    }
+    const of = planOf(w.n).reduce((a, x) => a + x.sets, 0) || w.s.length;
+    return [Math.min(of, w.s.length), of];
+  }
+  /* Monday to Sunday: each day is a glass of water. It fills with the sets done, and counts from half of them */
+  let weekHtml = "";
   function weekStrip() {
     const mon = new Date();
     mon.setHours(12, 0, 0, 0);
     mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-    const did = new Set(log.map((w) => dayKey(new Date(w.a)))),
-      days = [...Array(7)].map((_, i) => {
+    const did = {};
+    for (const w of log.slice(-60)) {
+      const [a, b] = dayPart(w),
+        k = dayKey(new Date(w.a));
+      if (a) did[k] = Math.min(1, (did[k] || 0) + a / b);
+    }
+    const days = [...Array(7)].map((_, i) => {
         const t = new Date(mon);
         t.setDate(mon.getDate() + i);
-        return { t, k: dayKey(t), on: did.has(dayKey(t)) };
+        const r = did[dayKey(t)] || 0;
+        return { t, k: dayKey(t), r, on: r >= 0.5 };
       }),
       n = days.filter((d) => d.on).length,
-      last = log.at(-1);
-    $("wkN").textContent = n ? `${count1(n, "day")} trained` : "No training yet";
-    $("wkT").textContent = last ? `Last: ${last.name}, ${shortDay(dayKey(new Date(last.a)))}` : "Your training days will show here.";
-    $("wkD").innerHTML = days
-      .map((d) => `<span class="${d.on ? "did" : ""}${d.k === dayKey() ? " tdy" : ""}${d.k > dayKey() ? " next" : ""}"><i>${d.on ? '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4 4L18.5 8" /></svg>' : d.t.getDate()}</i>${dateText(d.t, { weekday: "short" })}</span>`)
-      .join("");
-    $("wkD").setAttribute("aria-label", n ? "Trained on " + days.filter((d) => d.on).map((d) => dateText(d.t, { weekday: "long" })).join(", ") : "No training days this week");
+      last = log.at(-1),
+      now1 = last && dayKey(new Date(last.a)) === dayKey() ? dayPart(last) : [0, 0],
+      half = Math.ceil(now1[1] / 2);
+    $("wkN").textContent = n || days.some((d) => d.r) ? `${count1(n, "day")} trained` : "No training yet";
+    $("wkT").textContent = now1[0] ? `Today: ${now1[0]} of ${now1[1]} sets. ${now1[0] < half ? `Counts from ${half}.` : now1[0] < now1[1] ? "Well done, it counts!" : "All done!"}` : last ? `Last: ${last.name}, ${shortDay(dayKey(new Date(last.a)))}` : "Your training days will show here.";
+    const wave = '<svg viewBox="0 0 96 60" preserveAspectRatio="none"><path d="M0 3.6Q12 -3.6 24 3.6T48 3.6T72 3.6T96 3.6V60H0z" /></svg>',
+      html = days
+        .map((d, i) => {
+          const mark = d.on ? '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4 4L18.5 8" /></svg>' : d.t.getDate(),
+            r = d.r && Math.max(0.1, d.r);
+          return `<span class="${d.on ? "did" : ""}${d.k === dayKey() ? " tdy" : ""}${d.k > dayKey() ? " next" : ""}"><i${r ? ` style="--y1:${(100 - 116 * r).toFixed(1)}%;--y2:${(100 * (1 - r)).toFixed(1)}%;--d:${i * 80}ms"` : ""}><b>${mark}</b>${r ? `<em>${wave}${wave}</em><b class="wet">${mark}</b>` : ""}</i>${dateText(d.t, { weekday: "short" })}</span>`;
+        })
+        .join("");
+    /* drawn again only when something changed, so the water does not jump */
+    if (html !== weekHtml) $("wkD").innerHTML = weekHtml = html;
+    $("wkD").setAttribute("aria-label", days.filter((d) => d.r).map((d) => `${dateText(d.t, { weekday: "long" })} ${Math.round(100 * d.r)} percent`).join(", ") || "No training days this week");
   }
   /* how far from the number at the start to the goal */
   function goalBar(k, now) {
