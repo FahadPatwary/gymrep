@@ -1640,7 +1640,7 @@
   let page = "",
     sub = "" /* the exercise being edited, or "new" */,
     pd = dn /* the day shown on the Plan page */,
-    planY = 0,
+    planOf1 = 0 /* the training day when Plan was last opened */,
     dirty = false,
     kept = null /* Add page: what was chosen before leaving to create an exercise */,
     moving = false /* Plan: changing the order */,
@@ -1651,6 +1651,31 @@
       $("note").textContent = "";
       $("note").textContent = t;
     };
+  /* every page opens again where it was left. Kept until the app is closed, and through a reload */
+  const POS = "rep-coach-scroll";
+  let pos = {};
+  try {
+    history.scrollRestoration = "manual";
+    pos = JSON.parse(sessionStorage.getItem(POS)) || {};
+  } catch {}
+  const keepPos = () => {
+    if (page && (!sub || wide.matches)) pos[page] = Math.round(scrollY);
+  };
+  addEventListener("pagehide", () => {
+    keepPos();
+    try {
+      sessionStorage.setItem(POS, JSON.stringify(pos));
+    } catch {}
+  });
+  /* tapping the page you are on goes to its top */
+  document.querySelector("nav").addEventListener("click", (v) => {
+    const a = v.target.closest("a");
+    if (a && !sub && a.hash === "#" + page) scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  });
+  /* "Change" on Today is about the first setting */
+  $("how2").onclick = (v) => {
+    if (v.target.closest("a")) pos.settings = 0;
+  };
   function go(to, replace) {
     if (location.hash === "#" + to) return route();
     replace ? location.replace("#" + to) : (location.hash = to);
@@ -1686,7 +1711,7 @@
     const first = !page,
       from = page,
       wasSub = sub;
-    if (from && !wasSub) planY = scrollY;
+    keepPos();
     page = to;
     sub = s;
     for (const x of PAGES) $("p-" + x).hidden = x !== to;
@@ -1699,14 +1724,15 @@
       a.hash === "#" + tab ? a.setAttribute("aria-current", tab === to ? "page" : "true") : a.removeAttribute("aria-current");
     document.title = TITLES[to] + " - Gymrep";
     if (to === "plan") {
-      if (from !== "plan" && !s) pd = dn;
+      /* the day you were looking at stays, until you train another day */
+      if (planOf1 !== dn) pd = planOf1 = dn;
       openForm();
     }
     if (to === "profile") openBody();
     list();
     draw();
     const samePlan = from === to; /* a list and its detail page */
-    if (!(samePlan && wide.matches)) scrollTo(0, samePlan && !s ? planY : 0);
+    if (!(samePlan && wide.matches)) scrollTo(0, s || (to === "today" && finished()) ? 0 : pos[to] || 0);
     if (!first) (s ? $(to === "plan" ? (/^(add|paste)$/.test(s) ? "adT" : "dt") : to === "history" ? "hT" : s[0] === "m" ? "bT" : "bfT") : $("p-" + to).querySelector("h1")).focus({ preventScroll: true });
   }
   addEventListener("hashchange", route);
@@ -4967,6 +4993,7 @@
   const firstTour = () => page === "today" && !toured && !run && !seenIt() && openTour();
   $("how").onclick = () => {
     addEventListener("hashchange", openTour, { once: true });
+    pos.today = 0;
     go("today");
   };
   $("tourN").onclick = () => (stepN < steps.length - 1 ? tourStep(stepN + 1) : $("tour").close());
