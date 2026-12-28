@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://gymrep.fahadpatwary.com/"><img src="docs/banner.png" alt="Gym rep coach: today's plan, a set in progress and a moving exercise example on three phones" width="100%"></a>
+  <a href="https://gymrep.fahadpatwary.com/"><img src="docs/banner.gif" alt="Gymrep. You lift. It counts. A small figure lifts the word GYMREP like a barbell while the reps are counted." width="100%"></a>
 </p>
 
 <p align="center">
@@ -14,7 +14,7 @@
 
 ## Why this app?
 
-Counting reps, holding the weight and timing the rest is a lot to think about in the gym. **Gym rep coach does the counting for you.** A voice tells you when to lower, hold, lift and rest. You just train.
+Counting reps, holding the weight and timing the rest is a lot to think about in the gym. **Gymrep does the counting for you.** A voice tells you when to lower, hold, lift and rest. You just train.
 
 ## See it
 
@@ -47,7 +47,7 @@ Counting reps, holding the weight and timing the rest is a lot to think about in
 - **Time your rest.** You always see how long is left before the next set.
 - **Show you how.** Every exercise in the list has a moving example with three short steps.
 - **Follow your plan.** Choose from 224 exercises, add your own, or paste a plan as text.
-- **Play with your music.** Use songs from your phone, or let the coach speak over your music app.
+- **Play with your music.** Use songs from your phone, or let the voice speak over your music app.
 - **Remember your work.** Save your weights, workouts and body measurements.
 
 ## How to start
@@ -79,7 +79,7 @@ Some choices I made:
 | A screen that is easy to understand | Has separate pages and one main colour. I said no to early designs that were too colourful or too long |
 | To build a plan quickly | Has a simple way to add many exercises at once |
 | Help while I train | Has real-sounding voices, moving examples and a full-screen timer |
-| Music without adding songs one by one | Lets the coach speak over my own music app |
+| Music without adding songs one by one | Lets the voice speak over my own music app |
 
 <details>
 <summary><b>For developers</b></summary>
@@ -94,15 +94,17 @@ cd gymrep
 npx serve
 ```
 
-| File | What it does |
+| Place | What it does |
 |---|---|
-| `index.html`, `app.css`, `app.js` | The app itself |
-| `library.js` | The list of exercises |
-| `moves.js`, `art.js` | The moving examples and small pictures |
-| `voices/` | The recorded voices |
+| `index.html` | The page that opens |
+| `src/app.js`, `src/app.css` | The app itself |
+| `src/library.js` | The list of exercises |
+| `src/moves.js`, `src/art.js` | The moving examples and small pictures |
+| `assets/` | Fonts, icons and the recorded voices |
+| `docs/` | Pictures for this page |
 | `sw.js` | Makes the app work offline |
 
-**Changed a file?** Raise `VERSION` in `sw.js`, or phones will keep the old version. Raise `VOICE_VERSION` only when you change a file in `voices/`.
+**Changed a file?** Raise `VERSION` in `sw.js`, or phones will keep the old version. Raise `VOICE_VERSION` only when you change a file in `assets/voices/`.
 
 </details>
 
