@@ -24,6 +24,18 @@ The first visit downloads about 12 MB, most of it the voices.
 
 Your plan, history, measurements and music stay in your browser on your device. There is no account and no tracking. Clearing the browser's data for this site deletes them.
 
+## How this was made
+
+I designed this app for my own gym training, with the aim of making it useful for everyone later. I set the goals, decided the features, reviewed each version and directed the changes. Most of the code was written with Claude Code, an AI coding assistant.
+
+Some of the decisions I made along the way:
+
+- **Offline first.** The app has to keep working in a gym with no internet.
+- **Easy to understand.** I turned down early designs that had too many colours or put everything on one long page. The app now has separate pages and one accent colour.
+- **Fast planning.** Building a plan has to be quick for a trainee and for a trainer, so I asked for a simpler way to add exercises.
+- **Help during the workout.** I asked for realistic voices, moving examples for each exercise, and a full-screen timer for cardio machines.
+- **Music without extra work.** Adding songs one by one took too long, so I chose to let the coach speak over the user's own music app.
+
 ## For developers
 
 Plain HTML, CSS and JavaScript, with no build step and no dependencies. Serve the folder with any static web server:
