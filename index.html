@@ -207,6 +207,15 @@
                 <label>Rest, seconds<input id="fRest" type="number" inputmode="numeric" min="0" max="900" required /></label>
                 <label><span id="lKg"></span><input id="fKg" type="number" inputmode="decimal" min="0" max="1000" step="any" placeholder="None" /></label>
               </div>
+              <div id="fSpeed" role="group" aria-labelledby="fSpH">
+                <div class="sph"><span id="fSpH" class="lab">Seconds for one rep</span><button type="button" id="fUsual" class="quiet" hidden>Use usual speed</button></div>
+                <div id="fSpRow">
+                <div class="sp" data-p="down"><label for="fDown" id="lDown">Lower</label><div class="by"><button type="button" class="line" data-by="-1" aria-label="Lower: one second less">−</button><input id="fDown" type="number" inputmode="numeric" min="0" max="30" required /><button type="button" class="line" data-by="1" aria-label="Lower: one second more">+</button></div></div>
+                <div class="sp" data-p="hold"><label for="fHold" id="lHold">Hold</label><div class="by"><button type="button" class="line" data-by="-1" aria-label="Hold: one second less">−</button><input id="fHold" type="number" inputmode="numeric" min="0" max="7200" required /><button type="button" class="line" data-by="1" aria-label="Hold: one second more">+</button></div></div>
+                <div class="sp" data-p="up"><label for="fUp" id="lUp">Lift</label><div class="by"><button type="button" class="line" data-by="-1" aria-label="Lift: one second less">−</button><input id="fUp" type="number" inputmode="numeric" min="0" max="30" required /><button type="button" class="line" data-by="1" aria-label="Lift: one second more">+</button></div></div>
+                </div>
+                <p id="fSpT" class="help" role="status"></p>
+              </div>
               <details id="fMore" class="how">
                 <summary id="fMoreT"></summary>
                 <div class="f">
@@ -218,9 +227,6 @@
                     <option value="go">Timer, keep moving (cycling)</option>
                   </select></label>
                   <p id="fHelp" class="w help"></p>
-                <label>Lower, seconds<input id="fDown" type="number" inputmode="numeric" min="0" max="30" required /></label>
-                <label><span id="lHold">Hold, seconds</span><input id="fHold" type="number" inputmode="numeric" min="0" max="7200" required /></label>
-                <label><span id="lUp">Lift, seconds</span><input id="fUp" type="number" inputmode="numeric" min="0" max="30" required /></label>
                 </div>
               </details>
               <p id="fSum"></p>
@@ -546,6 +552,15 @@
           <label>Sets<input id="beS" type="number" inputmode="numeric" min="1" max="20" /></label>
           <label><span id="beRL"></span><input id="beR" type="number" inputmode="numeric" min="1" max="100" /></label>
           <label>Rest, sec<input id="beP" type="number" inputmode="numeric" min="0" max="900" /></label>
+        </div>
+        <div id="beSp">
+          <span class="lab">Seconds for one rep</span>
+          <div class="f f3">
+            <label>Lower<input id="beL" type="number" inputmode="numeric" min="0" max="30" /></label>
+            <label>Hold<input id="beH" type="number" inputmode="numeric" min="0" max="30" /></label>
+            <label>Lift or pull<input id="beU" type="number" inputmode="numeric" min="0" max="30" /></label>
+          </div>
+          <label class="usual"><input id="beN" type="checkbox" />Use the usual speed for each exercise</label>
         </div>
         <span class="lab">Also put them on</span>
         <div id="beD" class="days" role="group" aria-label="Also put them on"></div>

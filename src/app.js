@@ -33,7 +33,7 @@
   };
   const base = [];
   const put0 = (g, d, sets, reps, rest, rows) =>
-    rows.forEach(([name, first = "up", v, down = 2, hold = 1, up = 1]) =>
+    rows.forEach(([name, first = "up", v, down = GymLib.speed(name)[0], hold = GymLib.speed(name)[1], up = GymLib.speed(name)[2]]) =>
       base.push({
         id: "p" + d + "-" + name.toLowerCase().replace(/[^a-z]+/g, "-"),
         name,
@@ -54,7 +54,7 @@
     timer = (k, s) => [k, "", 0, s, 0];
   put0("Warm-up", "0", 1, 10, 10, [
     ["Normal walking", ...timer("go", 180)],
-    ["Push-up", "down", "Push up", 2, 1, 1],
+    ["Push-up", "down", "Push up"],
     ["Arm circles", ...steady(2)],
     ["Shoulder rolls", ...steady(2)],
     ["Hip circles", ...steady(2)],
@@ -69,7 +69,7 @@
   put0("Abs", "0", 3, 10, 30, [
     ["Russian twist", ...steady(2)],
     ["Mountain climber", ...steady(2)],
-    ["Kickback", "up", "Kick", 1, 1, 1],
+    ["Kickback", "up", "Kick"],
     ["Leg raise", "up"],
     ["Ball crunch", "up", "Crunch"],
     ["Plank", ...timer("still", 30)],
@@ -169,6 +169,9 @@
     fullOn = !!s.full;
     lastAt = s.at || 0;
     if (!s.sp) split();
+    /* once on each device: exercises that still have the old speed for everything (2, 1, 1) get their usual speed */
+    if (!s.tp)
+      for (const e of Object.values(own)) if (/^(up|down)$/.test(e.first) && e.name && e.down === 2 && e.hold === 1 && e.up === 1) [e.down, e.hold, e.up] = GymLib.speed(e.name);
     if (s.day !== day) {
       if (s.day && Date.now() - lastAt < RESTED) day = s.day;
       else roll();
@@ -226,6 +229,7 @@
           chg,
           ear: 1,
           sp: 1,
+          tp: 1,
           snd,
           voice,
           who,
@@ -2027,7 +2031,9 @@
     rest: "fRest",
   };
   let fd = "1" /* the days chosen in the form */,
-    typed = false /* numbers changed by hand: a known name no longer fills them in */;
+    typed = false /* numbers changed by hand: a known name no longer fills them in */,
+    fv = "Lift" /* the word for lifting this exercise */,
+    wasKind = "" /* the type before it was changed */;
   $("fGroup").innerHTML = G.map((g) => `<option>${g}</option>`).join("");
   function openForm() {
     dirty = false;
@@ -2052,6 +2058,7 @@
     for (const k in F) $(F[k]).value = e[k];
     $("fKg").value = wt[e.id] ? round1(shown(wt[e.id])) : "";
     $("lKg").textContent = `Weight, ${unit}`;
+    fv = e.v || "Lift";
     kind();
     $("dt").textContent = sub === "new" ? "Create your own exercise" : "Edit exercise";
     $("del").hidden = sub === "new";
@@ -2060,17 +2067,22 @@
   function kind() {
     const k = $("fFirst").value,
       t = /still|go/.test(k),
-      h = (i, x) => ($(i).closest("label").hidden = x);
+      one = k === "one",
+      h = (i, x) => ($(i).closest(".sp, label").hidden = x);
     h("fReps", t);
     h("fUp", t);
-    h("fHold", k === "one");
+    h("fHold", one);
     h("fKg", t);
     /* a timer shows its time in place of the reps */
-    t ? $("fReps").closest("label").after($("fHold").closest("label")) : $("fUp").closest("label").before($("fHold").closest("label"));
-    h("fDown", t || k === "one");
-    $("fMoreT").textContent = "Type and speed: " + (t ? "timer" : k === "one" ? "steady" : k === "down" ? "lower first" : "lift first");
-    $("lHold").textContent = t ? "Time, seconds" : "Hold, seconds";
-    $("lUp").textContent = k === "one" ? "Seconds per rep" : "Lift, seconds";
+    const [d, o, u] = ["fDown", "fHold", "fUp"].map((i) => $(i).closest(".sp"));
+    t ? $("fReps").closest("label").after(o) : $("fSpRow").append(...(k === "up" ? [u, o, d] : [d, o, u]));
+    h("fDown", t || one);
+    $("fSpeed").hidden = t;
+    $("fMoreT").textContent = "Type of exercise: " + (t ? "timer" : one ? "steady" : k === "down" ? "lower first" : fv.toLowerCase() + " first");
+    [$("lDown").textContent, $("lHold").textContent, $("lUp").textContent] = t ? ["", "Time, seconds", ""] : [downWord(fv), "Hold", one ? "One rep" : fv];
+    wasKind = k;
+    for (const b of $("fSpRow").querySelectorAll("[data-by]"))
+      b.setAttribute("aria-label", b.closest(".sp").querySelector("label").textContent + (b.dataset.by > 0 ? ": one second more" : ": one second less"));
     $("fHelp").textContent = {
       down: "You go down first, hold, then push back up.",
       up: "You lift or pull first, hold, then lower slowly.",
@@ -2080,6 +2092,37 @@
     }[k];
     total();
   }
+  const downWord = (v) => (/Pull|Lift|Curl|Push up|Press/.test(v) ? "Lower" : "Return"),
+    usualFor = (name, k) => (k === "one" ? [0, 0, 2] : GymLib.speed(name)),
+    SP = ["fDown", "fHold", "fUp"];
+  function usualSpeed() {
+    usualFor($("fName").value, $("fFirst").value).forEach((x, i) => ($(SP[i]).value = x));
+  }
+  /* are these the usual seconds, or the person's own? */
+  function speedNote() {
+    const k = $("fFirst").value,
+      us = usualFor($("fName").value, k),
+      same = us.every((x, i) => (k === "one" && i < 2) || $(SP[i]).value === String(x)),
+      parts = [[$("lDown").textContent, us[0]], ["Hold", us[1]], [$("lUp").textContent, us[2]]];
+    $("fUsual").hidden = same;
+    $("fSpT").textContent = same
+      ? "This is the usual speed for this type of exercise. Change it if you like."
+      : "Your own speed. Usual: " + (k === "one" ? "2 seconds" : (k === "up" ? parts.reverse() : parts).map(([w, n]) => w + " " + n).join(", ")) + ".";
+  }
+  $("fUsual").onclick = () => {
+    usualSpeed();
+    dirty = true;
+    total();
+    $("fSpRow").querySelector("[data-by]").focus({ preventScroll: true });
+  };
+  $("fSpRow").onclick = (v) => {
+    const b = v.target.closest("[data-by]");
+    if (!b) return;
+    const i = b.closest(".sp").querySelector("input");
+    i.value = clampN((+i.value || 0) + +b.dataset.by, 0, 30);
+    dirty = typed = true;
+    total();
+  };
   /* tells the person what their numbers add up to */
   function total() {
     const v = (i) => Math.max(0, +$(i).value || 0),
@@ -2088,6 +2131,7 @@
       each = t ? v("fHold") : k === "one" ? v("fUp") || 1 : v("fDown") + v("fHold") + v("fUp"),
       set = t ? each : each * v("fReps"),
       say = (s) => (s < 60 ? secsText(s) : Math.floor(s / 60) + " min" + (s % 60 ? " " + (s % 60) + " sec" : ""));
+    speedNote();
     $("fSum").textContent =
       (t ? "" : `Each rep takes ${say(each)}. `) +
       `One set takes ${say(set)}. With rest, the whole exercise takes about ${say(v("fSets") * (set + v("fRest")))}.`;
@@ -2097,7 +2141,6 @@
     if (v.target.id !== "fName") typed = true;
     total();
   });
-  $("editor").addEventListener("invalid", (v) => $("fMore").contains(v.target) && ($("fMore").open = true), true);
   $("fDays").onclick = (v) => {
     const k = v.target.closest("[data-k]")?.dataset.k;
     if (!k) return;
@@ -2112,9 +2155,17 @@
     if (sub !== "new" || typed || !name) return;
     const e = tplOf(name);
     for (const k in F) if (k !== "name") $(F[k]).value = e[k];
+    fv = e.v;
     kind();
   };
-  $("fFirst").onchange = kind;
+  $("fFirst").onchange = () => {
+    const k = $("fFirst").value;
+    /* up first and down first share their seconds; the other kinds need new ones */
+    if (/still|go/.test(k)) {
+      if (!/still|go/.test(wasKind)) $("fHold").value = 30;
+    } else if (!(/up|down/.test(k) && /up|down/.test(wasKind))) usualSpeed();
+    kind();
+  };
   $("add").onclick = () => go("plan/add");
   $("cancel").onclick = $("back").onclick = () => go(kept ? "plan/add" : "plan");
   function put(...es) {
@@ -2145,6 +2196,7 @@
     if (timed(e)) e.reps = 1;
     if (e.first === "one" && !e.up) e.up = 1;
     if (timed(e) && !e.hold) e.hold = 30;
+    if (!timed(e) && !e.down && !e.hold && !e.up) e.up = 1;
     dirty = false;
     if (!visDays(e).includes(String(pd))) pd = +visDays(e)[0];
     if (!timed(e) && $("fKg").value !== String(wt[e.id] ? round1(shown(wt[e.id])) : "")) {
@@ -2176,8 +2228,9 @@
     nameKey = (t) => one1(wordsOf(t).map(one1).join(""));
   function template(name, g, first, v, hold) {
     const [sets, reps, rest] = USUAL[g],
+      sp = GymLib.speed(name),
       t = first === "still" || first === "go";
-    return { name, g, first, v: v || "Lift", sets, reps: t ? 1 : reps, rest, down: t || first === "one" ? 0 : 2, hold: t ? hold || 30 : first === "one" ? 0 : 1, up: t ? 0 : first === "one" ? 2 : 1 };
+    return { name, g, first, v: v || "Lift", sets, reps: t ? 1 : reps, rest, down: t || first === "one" ? 0 : sp[0], hold: t ? hold || 30 : first === "one" ? 0 : sp[1], up: t ? 0 : first === "one" ? 2 : sp[2] };
   }
   const FIELDS = ["name", "g", "first", "v", "sets", "reps", "rest", "down", "hold", "up"],
     pickOf = (e) => Object.fromEntries(FIELDS.map((k) => [k, e[k]])),
@@ -2854,7 +2907,14 @@
     $("beT").textContent = "Change " + count1(l.length, "exercise");
     $("beRL").textContent = t ? "Time, seconds" : "Reps";
     $("beR").max = t ? 7200 : 100;
-    $("beS").value = $("beR").value = $("beP").value = "";
+    for (const i of ["beS", "beR", "beP", "beL", "beH", "beU"]) $(i).value = "";
+    const reps1 = l.filter((e) => /up|down/.test(e.first));
+    $("beSp").hidden = !reps1.length;
+    $("beN").checked = false;
+    for (const [i, k] of [["beL", "down"], ["beH", "hold"], ["beU", "up"]]) {
+      $(i).disabled = false;
+      $(i).placeholder = reps1.length && reps1.every((e) => e[k] === reps1[0][k]) ? reps1[0][k] : "Mixed";
+    }
     $("beS").placeholder = now1((e) => e.sets);
     $("beR").placeholder = t ? now1((e) => e.hold) : "Keep as is";
     if (!t) {
@@ -2883,16 +2943,23 @@
       const s = $("beS").value,
         r = $("beR").value,
         p = $("beP").value,
+        n1 = $("beN").checked,
+        sp = [["down", $("beL").value], ["hold", $("beH").value], ["up", $("beU").value]].filter((x) => x[1] !== ""),
         ch = l.map((e) => {
           const x = { ...e };
           if (s) x.sets = Math.round(+s);
           if (r && (t || !timed(e))) x[t ? "hold" : "reps"] = Math.round(+r);
           if (p) x.rest = Math.round(+p);
+          if (/up|down/.test(e.first)) {
+            if (n1) [x.down, x.hold, x.up] = GymLib.speed(e.name);
+            else for (const [k, y] of sp) x[k] = Math.round(+y);
+            if (!x.down && !x.hold && !x.up) x.up = 1;
+          }
           if (beDays) x.d = joinDays(e.d, beDays);
           return x;
         });
       $("be").close();
-      if (!s && !r && !p && !beDays) return;
+      if (!s && !r && !p && !beDays && !n1 && !sp.length) return;
       if (inSet()) return tell1("End this set before changing the plan.");
       put(...ch);
       leaveSel();
@@ -2900,6 +2967,7 @@
     };
     $("be").showModal();
   };
+  $("beN").onchange = () => ["beL", "beH", "beU"].forEach((i) => ($(i).disabled = $("beN").checked));
   $("beX").onclick = () => $("be").close();
 
   /* ---------- HOW MANY TRAINING DAYS (in Settings) ---------- */
