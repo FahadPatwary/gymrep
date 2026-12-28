@@ -71,16 +71,6 @@ Your plan, workouts, measurements and songs stay on your own phone. There is no 
 
 I designed this app for my own gym training. Later, I want it to be useful for everyone. I set the goals, chose the features, checked each version and decided what to change. Most of the code was written with **Claude Code**, an AI coding assistant.
 
-Some choices I made:
-
-| I wanted | So the app |
-|---|---|
-| To train in a gym with no internet | Works offline |
-| A screen that is easy to understand | Has separate pages and one main colour. I said no to early designs that were too colourful or too long |
-| To build a plan quickly | Has a simple way to add many exercises at once |
-| Help while I train | Has real-sounding voices, moving examples and a full-screen timer |
-| Music without adding songs one by one | Lets the voice speak over my own music app |
-
 <details>
 <summary><b>For developers</b></summary>
 
