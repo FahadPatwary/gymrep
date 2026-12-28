@@ -90,7 +90,7 @@ npx serve
 | `src/app.js`, `src/app.css` | The app itself |
 | `src/library.js` | The list of exercises |
 | `src/moves.js`, `src/art.js` | The moving examples and small pictures |
-| `assets/` | Fonts, icons and the recorded voices |
+| `assets/` | Fonts, icons, iPhone start pictures and the recorded voices |
 | `docs/` | Pictures for this page |
 | `sw.js` | Makes the app work offline |
 

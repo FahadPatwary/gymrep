@@ -19,9 +19,108 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" type="image/png" href="assets/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="assets/icons/icon-180.png" />
-    <link rel="stylesheet" href="src/app.css" />
+    <!-- LOADING SCREEN. It is written here, not in app.css, so it shows before any other file has arrived.
+         First visit or opened as an app: dark with the logo. Coming back in a browser: only if loading is slow. -->
+    <style>
+      #boot { position: fixed; z-index: 99; inset: 0; display: grid; place-content: center; justify-items: center; background: #1c1c1f; color: #d0d0d5; font: 500 16px/1.4 Barlow, system-ui, sans-serif; text-align: center; transition: opacity 0.25s; }
+      html:not(.again):has(#boot) { overflow: hidden; scrollbar-gutter: auto; background: #1c1c1f; }
+      #boot svg { width: 150px; height: 150px; margin-top: var(--lift, 0px); overflow: visible; }
+      #boot .arc { stroke-dasharray: 70 100; animation: arc 0.9s cubic-bezier(0.3, 0, 0.2, 1) backwards, turn 1.8s 0.9s linear infinite; }
+      #boot .lift { animation: lift 1.8s 0.9s ease-in-out infinite; }
+      #boot div { position: absolute; left: 24px; right: 24px; top: calc(50% + 100px); }
+      #boot #bootT { animation: late 0.3s 5s backwards; }
+      #boot button { min-height: 48px; margin-top: 12px; padding: 0 22px; border: 0; border-radius: 10px; background: #ffcb1f; color: #18181a; font: inherit; font-weight: 600; }
+      #boot.end { opacity: 0; pointer-events: none; }
+      #boot.end .arc { animation: none; stroke-dasharray: 100 100; }
+      .again #boot { background: light-dark(#f4f4f5, #131315); color-scheme: light dark; color: light-dark(#5b5b60, #adadb3); }
+      .again #boot svg { animation: late 0.2s 0.4s backwards; }
+      @keyframes arc { from { stroke-dasharray: 0 100; } }
+      @keyframes turn { to { transform: rotate(270deg); } }
+      @keyframes lift { 0%, 100% { transform: none; } 35%, 50% { transform: translateY(-16px); } }
+      @keyframes late { from { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { #boot * { animation: none !important; } }
+    </style>
+    <!-- iPhones show one of these still pictures first; the moving logo starts from the same picture -->
+    <link rel="apple-touch-startup-image" href="assets/splash/1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1260x2736.png" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1242x2208.png" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="assets/splash/640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <!-- "print" first, so the styles do not hold back the loading screen -->
+    <link id="css" rel="stylesheet" href="src/app.css" media="print" onload="this.media = 'all'" />
   </head>
   <body data-page="today">
+    <div id="boot" role="status" aria-label="Gymrep is loading">
+      <svg viewBox="-100 -100 200 200" aria-hidden="true">
+        <circle r="99" fill="#0e0e10" />
+        <circle r="88" fill="none" stroke="#3b3b41" stroke-width="14" />
+        <g transform="rotate(-90)"><circle class="arc" r="88" fill="none" stroke="#ffcb1f" stroke-width="14" stroke-linecap="round" pathLength="100" /></g>
+        <g class="lift" fill="#fff">
+          <rect x="-34" y="-7" width="68" height="14" />
+          <rect x="-44" y="-36" width="16" height="72" rx="5" /><rect x="28" y="-36" width="16" height="72" rx="5" />
+          <rect x="-60" y="-23" width="13" height="46" rx="5" /><rect x="47" y="-23" width="13" height="46" rx="5" />
+        </g>
+      </svg>
+      <div><p id="bootT">Getting Gymrep ready…</p></div>
+    </div>
+    <script>
+      /* bootEnd(next): takes the loading screen away, then calls next */
+      (() => {
+        const el = document.getElementById("boot"),
+          css = document.getElementById("css"),
+          app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+        let old = false,
+          shown = true;
+        try {
+          old = !!localStorage.getItem("rep-coach-guide");
+        } catch {}
+        const quick = old && !app;
+        if (quick) document.documentElement.className = "again";
+        /* under an iPhone status bar the page starts lower than the still picture: move the logo up to match */
+        if (navigator.standalone) el.style.setProperty("--lift", -Math.max(0, Math.min(70, screen.height - innerHeight)) + "px");
+        const gone = () => {
+          if (!shown) return;
+          shown = false;
+          el.remove();
+          document.documentElement.classList.remove("again");
+        };
+        /* the full logo needs 1.4 seconds the first time; later the app only waits for a short moment */
+        window.bootEnd = (next) => {
+          if (quick) return gone(), next();
+          setTimeout(() => {
+            el.classList.add("end");
+            setTimeout(() => (gone(), next()), 260);
+          }, Math.max(0, (old ? 500 : 1400) - performance.now()));
+        };
+        window.cssReady = (next) => {
+          if (css.media === "all") return next();
+          css.addEventListener("load", next, { once: true });
+        };
+        /* a needed file did not arrive, or the app broke while starting */
+        const failed = (text) => {
+          if (!shown || el.querySelector("button")) return;
+          el.querySelector("div").innerHTML = "<p></p><button>Try again</button>";
+          el.querySelector("p").textContent = text;
+          el.querySelector("button").onclick = () => location.reload();
+        };
+        addEventListener(
+          "error",
+          (v) => {
+            if (v.target === css || v.target.tagName === "SCRIPT") failed("Gymrep could not load. Check your internet.");
+            else if (v.target === window) failed("Something went wrong while starting.");
+          },
+          true,
+        );
+      })();
+    </script>
     <main>
       <!-- TODAY: what to do next -->
       <section id="p-today" class="page">

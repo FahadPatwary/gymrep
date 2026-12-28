@@ -4964,7 +4964,8 @@
     route();
     ready = true;
     drawIns();
-    firstTour();
+    /* the loading screen is written in index.html */
+    bootEnd(firstTour);
   };
-  hot?.ready ? hot.ready(boot) : boot(hot?.data);
+  cssReady(() => (hot?.ready ? hot.ready(boot) : boot(hot?.data)));
 }
