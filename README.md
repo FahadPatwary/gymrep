@@ -2,7 +2,7 @@
 
 A gym timer that counts your reps and tells you when to lower, hold and lift. It runs in the browser and works with no internet after the first visit.
 
-**Open the app:** https://fahadpatwary.github.io/gymrep/
+**Open the app:** [https://fahadpatwary.github.io/gymrep/](https://gymrep.fahadpatwary.com/)
 
 ## What it does
 
