@@ -1,0 +1,11 @@
+# only for testing on my own devices
+phone-test.mjs
+
+# first voice recordings, no longer used by the app
+voice.json
+voice.mp3
+
+.vscode/
+node_modules/
+.DS_Store
+Thumbs.db

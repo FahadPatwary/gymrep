@@ -1,0 +1,4475 @@
+{
+  const $ = (i) => document.getElementById(i),
+    esc = (s) =>
+      String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  const KEY = "rep-coach-1",
+    today = () => {
+      const d = new Date();
+      return (
+        d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()
+      );
+    };
+  /* Exercise: g group, d days it shows on ('0' = every day), first = kind: down | up | one (steady) | still | go (timers use hold), v = word for the lift */
+  const G = [
+    "Warm-up",
+    "Cardio",
+    "Abs",
+    "Back",
+    "Biceps",
+    "Legs",
+    "Shoulders",
+    "Chest",
+    "Triceps",
+    "Forearms",
+  ];
+  const DAYS = {
+    1: "Back + biceps",
+    2: "Legs + shoulders",
+    3: "Chest + triceps",
+    4: "Workout 4",
+    5: "Workout 5",
+    6: "Workout 6",
+    7: "Workout 7",
+  };
+  const base = [];
+  const put0 = (g, d, sets, reps, rest, rows) =>
+    rows.forEach(([name, first = "up", v, down = 2, hold = 1, up = 1]) =>
+      base.push({
+        id: "p" + d + "-" + name.toLowerCase().replace(/[^a-z]+/g, "-"),
+        name,
+        g,
+        d,
+        first,
+        v: v || "Lift",
+        sets,
+        reps: /still|go/.test(first) ? 1 : reps,
+        down,
+        hold,
+        up,
+        rest,
+        n: base.length,
+      }),
+    );
+  const steady = (u) => ["one", "", 0, 0, u],
+    timer = (k, s) => [k, "", 0, s, 0];
+  put0("Warm-up", "0", 1, 10, 10, [
+    ["Normal walking", ...timer("go", 180)],
+    ["Push-up", "down", "Push up", 2, 1, 1],
+    ["Arm circles", ...steady(2)],
+    ["Shoulder rolls", ...steady(2)],
+    ["Hip circles", ...steady(2)],
+  ]);
+  put0("Cardio", "0", 1, 1, 60, [
+    ["Cross trainer", ...timer("go", 600)],
+    ["Cycling", ...timer("go", 600)],
+  ]);
+  put0("Cardio", "13", 1, 1, 60, [
+    ["Treadmill", ...timer("go", 600)],
+  ]);
+  put0("Abs", "0", 3, 10, 30, [
+    ["Russian twist", ...steady(2)],
+    ["Mountain climber", ...steady(2)],
+    ["Kickback", "up", "Kick", 1, 1, 1],
+    ["Leg raise", "up"],
+    ["Ball crunch", "up", "Crunch"],
+    ["Plank", ...timer("still", 30)],
+  ]);
+  put0("Back", "1", 3, 10, 60, [
+    ["Chin-up", "up", "Pull"],
+    ["Lat pulldown", "up", "Pull"],
+    ["Seated row", "up", "Pull"],
+  ]);
+  put0("Biceps", "1", 3, 10, 60, [
+    ["Machine curl", "up", "Curl"],
+    ["Preacher curl", "up", "Curl"],
+    ["Dumbbell hammer curl", "up", "Curl"],
+  ]);
+  put0("Legs", "2", 3, 12, 60, [
+    ["Lunges", "down", "Push up"],
+    ["Machine squat", "down", "Push up"],
+    ["Leg extension", "up", "Extend"],
+    ["Prone leg curl", "up", "Curl"],
+    ["Machine calf raise", "up"],
+  ]);
+  put0("Shoulders", "2", 3, 12, 60, [
+    ["Machine shoulder press", "up", "Press"],
+    ["Machine front shoulder press", "up", "Press"],
+    ["Machine lateral raise", "up"],
+    ["Dumbbell shrug", "up"],
+  ]);
+  put0("Chest", "3", 3, 12, 60, [
+    ["Incline machine chest press", "up", "Press"],
+    ["Decline machine chest press", "up", "Press"],
+    ["Cable fly, low to high", "up", "Squeeze"],
+    ["Pec deck", "up", "Squeeze"],
+  ]);
+  put0("Triceps", "3", 3, 12, 60, [
+    ["Dumbbell overhead extension", "up", "Extend"],
+    ["Cable push-down", "up", "Push"],
+    ["Dips", "down", "Push up"],
+  ]);
+  put0("Forearms", "0", 3, 12, 45, [["Wrist curl", "up", "Curl"]]);
+  /* added later: they come right after the exercise they were split from, and the others keep their places */
+  const next0 = (id) => (base.at(-1).n = base.find((e) => e.id === id).n + 0.5);
+  put0("Warm-up", "0", 1, 10, 10, [["Chest opener", "up", "Squeeze"]]);
+  next0("p0-push-up");
+  put0("Cardio", "13", 3, 1, 60, [["Farmer walk", ...timer("go", 60)]]);
+  next0("p13-treadmill");
+  /* two entries that each held two exercises: [old id, old name, the two new ones] */
+  const SPLIT = [
+    ["p0-push-up-chest-opener", "Push-up + chest opener", "p0-push-up", "p0-chest-opener"],
+    ["p13-treadmill-or-farmer-walk", "Treadmill or farmer walk", "p13-treadmill", "p13-farmer-walk"],
+  ];
+  const old0 = ["squat", "bench", "row", "curl", "plank"];
+  const timed = (e) => e.first === "still" || e.first === "go",
+    secs = (e, k) => (k === "one" ? e.up : k === "go" ? e.hold : e[k]);
+  let own = {},
+    done = {},
+    cur = "",
+    dn = 1,
+    nd = 3 /* how many training days the plan has, 1 to 7 */,
+    mode = "ear",
+    chg = 30,
+    snd = true,
+    voice = true,
+    ownNames = {} /* day names typed by the person; other days are named by their exercises */,
+    gord = [...G] /* order of the muscle groups */,
+    who = "bella",
+    day = today(),
+    pend = new Set(),
+    col = null,
+    wt = {} /* weight for each exercise, always in kg */,
+    unit = "kg",
+    lenIs = "cm" /* unit for body measurements */,
+    egs = {} /* examples chosen by the person for exercises with their own names */,
+    fullOn = false /* the full-screen timer was opened and not closed */,
+    lastAt = 0 /* when the last set was finished */,
+    log = [];
+  /* a workout that runs past midnight stays one workout: a new day starts only after 3 hours without a set */
+  const RESTED = 3 * 3600e3;
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    own = s.own || {};
+    cur = s.cur || cur;
+    mode = s.ear ? s.mode : "ear";
+    chg = s.chg ?? 30;
+    snd = s.snd ?? true;
+    voice = s.voice ?? true;
+    who = s.who || who;
+    /* older versions saved the starting names too: those now follow the exercises */
+    for (const k in s.names || {}) if (DAYS[k] && s.names[k] && (s.auto || s.names[k] !== DAYS[k])) ownNames[k] = String(s.names[k]);
+    if (s.gord?.length === G.length && G.every((g) => s.gord.includes(g))) gord = s.gord;
+    nd = Math.min(7, Math.max(1, Math.round(+s.nd) || 3));
+    dn = Math.min(s.dn || 1, nd);
+    done = s.done || {};
+    wt = s.wt || {};
+    unit = s.unit === "lb" ? "lb" : "kg";
+    lenIs = s.len === "in" ? "in" : "cm";
+    if (s.eg && typeof s.eg === "object") egs = s.eg;
+    fullOn = !!s.full;
+    lastAt = s.at || 0;
+    if (!s.sp) split();
+    if (s.day !== day) {
+      if (s.day && Date.now() - lastAt < RESTED) day = s.day;
+      else roll();
+    }
+  } catch {}
+  /* done once on each device: changes made to the old entry are kept, and so are its old sets in the history */
+  function split() {
+    for (const [old, name, a, b] of SPLIT) {
+      const [x, y] = [a, b].map((i) => base.find((e) => e.id === i));
+      for (const id of [old, ...Object.keys(own).filter((i) => i !== old && own[i].name === name)]) {
+        const was = own[id];
+        /* renamed by the person: it is their own exercise now, so nothing is added next to it */
+        if (was?.name && was.name !== name) {
+          own[a] = { ...x, gone: true };
+          own[b] = { ...y, gone: true };
+          continue;
+        }
+        const [i, j] = id === old ? [a, b] : [id, id + "-b"];
+        if (was) {
+          const { g, d, n, gone } = { ...x, ...was },
+            two = { ...y, id: j, g, d, n: n + 0.5 };
+          if (!timed(y)) Object.assign(two, { sets: was.sets ?? y.sets, reps: was.reps ?? y.reps, rest: was.rest ?? y.rest });
+          if (gone) two.gone = true;
+          own[i] = { ...x, ...was, id: i, name: x.name };
+          own[j] = two;
+          if (i !== id) delete own[id];
+        }
+        if (done[id]) {
+          done[i] = done[id];
+          if (done[id] >= (was?.sets ?? x.sets)) done[j] = own[j]?.sets ?? y.sets;
+          if (i !== id) delete done[id];
+        }
+        if (cur === id) cur = i;
+      }
+    }
+  }
+  function roll() {
+    const m = [...base, ...Object.values(own)];
+    if (m.some((e) => e.d === String(dn) && done[e.id]))
+      dn = (dn % nd) + 1;
+    done = {};
+    cur = "";
+  }
+  const save = () => {
+    try {
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({
+          own,
+          done,
+          cur,
+          dn,
+          nd,
+          mode,
+          chg,
+          ear: 1,
+          sp: 1,
+          snd,
+          voice,
+          who,
+          names: ownNames,
+          auto: 1,
+          gord,
+          wt,
+          unit,
+          len: lenIs,
+          eg: egs,
+          full: fullOn,
+          at: lastAt,
+          day,
+        }),
+      );
+    } catch {}
+  };
+  /* history: kept apart from the plan, so clearing today's progress never touches it */
+  const LOG = "rep-coach-log",
+    LB = 0.45359237,
+    round1 = (v) => Math.round(v * 10) / 10,
+    shown = (kg) => (unit === "lb" ? kg / LB : kg),
+    toKg = (v) => (unit === "lb" ? v * LB : v),
+    fmtW = (kg) => round1(shown(kg)) + " " + unit;
+  try {
+    const x = JSON.parse(localStorage.getItem(LOG) || "[]");
+    if (Array.isArray(x)) log = x.filter((w) => w && w.a && Array.isArray(w.s) && w.s.length);
+  } catch {}
+  let lastSets = {};
+  function saveLog() {
+    lastSets = {};
+    try {
+      localStorage.setItem(LOG, JSON.stringify(log));
+    } catch {
+      tell1("This device has no room to save your history. Delete old workouts in History.");
+    }
+  }
+  const hasW = (e) => !timed(e) && (wt[e.id] > 0 || !/Warm-up|Cardio|Abs/.test(e.g)),
+    lastSet = (id) => {
+      if (!(id in lastSets)) {
+        lastSets[id] = null;
+        for (let i = log.length - 1; i >= 0 && !lastSets[id]; i--)
+          lastSets[id] = log[i].s.findLast?.((s) => s.i === id) || [...log[i].s].reverse().find((s) => s.i === id) || null;
+      }
+      return lastSets[id];
+    },
+    todays = () => log.find((w) => w.d === day && w.n === dn);
+  /* got = reps or seconds really done; nothing = the whole set was marked as done */
+  function record(e, got) {
+    const t = Date.now(),
+      n = got ?? (timed(e) ? e.hold : e.reps);
+    let w = todays();
+    if (!w) {
+      const long = timed(e) ? n : n * order(e).reduce((a, k) => a + secs(e, k), 0);
+      w = { d: day, n: dn, name: dayName(dn), a: t - long * 1000, z: t, s: [] };
+      log.push(w);
+    }
+    w.z = lastAt = t;
+    w.s.push({ i: e.id, x: e.name, g: e.g, [timed(e) ? "q" : "r"]: n, w: hasW(e) ? wt[e.id] || 0 : 0, t });
+    saveLog();
+  }
+  function unrecord(e) {
+    const w = todays();
+    if (!w) return;
+    const i = w.s.map((s) => s.i).lastIndexOf(e.id);
+    if (i >= 0) w.s.splice(i, 1);
+    if (!w.s.length) log = log.filter((x) => x !== w);
+    saveLog();
+  }
+  /* days: an exercise keeps days above nd, so they come back when the plan gets longer again */
+  const dayKeys = () => Array.from({ length: nd }, (_, i) => String(i + 1)),
+    visDays = (e) => dayKeys().filter((k) => e.d === "0" || e.d.includes(k));
+  /* every exercise, in order */
+  const every = () => {
+    const m = {};
+    for (const e of base) m[e.id] = e;
+    for (const i in own)
+      if (!old0.includes(i))
+        m[i] = { g: "Warm-up", d: "0", v: "Lift", ...own[i] };
+    return Object.values(m)
+      .filter((e) => !e.gone)
+      .sort((a, b) => gord.indexOf(a.g) - gord.indexOf(b.g) || a.n - b.n);
+  };
+  const planOf = (k) => every().filter((e) => e.d === "0" || e.d.includes(k)),
+    /* a day is named after the muscles it trains: up to three, or the two with the most exercises when there are more */
+    autoName = (k) => {
+      const l = planOf(k),
+        n = (g, x) => x.filter((e) => e.g === g).length,
+        pick = (gs, x) => gs.filter((g) => n(g, x)),
+        some = l.filter((e) => e.d !== "0");
+      let t = pick(["Back", "Biceps", "Legs", "Shoulders", "Chest", "Triceps"], l);
+      if (t.length > 3) t = t.sort((a, b) => n(b, l) - n(a, l) || gord.indexOf(a) - gord.indexOf(b)).slice(0, 2);
+      if (!t.length) t = pick(["Abs", "Forearms"], some);
+      if (!t.length) t = pick(["Cardio"], some);
+      if (!t.length) return "Workout " + k;
+      /* the same order as on the page */
+      t.sort((a, b) => gord.indexOf(a) - gord.indexOf(b));
+      t = t.map((g, i) => (i ? g.toLowerCase() : g));
+      return t.length > 1 ? t.slice(0, -1).join(", ") + " + " + t.at(-1) : t[0];
+    },
+    dayName = (k) => ownNames[k] || autoName(k),
+    all = () => planOf(dn),
+    finished = () => {
+      const l = all();
+      return l.length > 0 && l.every((x) => (done[x.id] || 0) >= x.sets);
+    };
+  const ex = () =>
+    all().find((e) => e.id === cur) ||
+    all().find((e) => (done[e.id] || 0) < e.sets) ||
+    all()[0];
+  const after = (id) => {
+    const l = all(),
+      i = l.findIndex((e) => e.id === id);
+    return [...l.slice(i), ...l.slice(0, i)].find(
+      (x) => (done[x.id] || 0) < x.sets,
+    );
+  };
+
+  /* the person's music comes from another app, such as Spotify */
+  const ownApp = () => mp.src === "app";
+  /* sound */
+  let ac, lock;
+  function wake() {
+    if (ownApp())
+      try {
+        navigator.audioSession.type = "ambient"; /* iPhone: play together with other apps */
+      } catch {}
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      ac.resume();
+    } catch {}
+    stayOn();
+  }
+  /* the screen does not go dark */
+  function stayOn() {
+    try {
+      if (!lock || lock.released)
+        navigator.wakeLock?.request("screen").then(
+          (l) => (lock = l),
+          () => {},
+        );
+    } catch {}
+  }
+  function beep(f, len = 0.13, at = 0, v = 0.5) {
+    if (!snd || !ac) return;
+    const o = ac.createOscillator(),
+      g = ac.createGain(),
+      t = ac.currentTime + at;
+    o.frequency.value = f;
+    g.gain.setValueAtTime(v, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g).connect(ac.destination);
+    o.start(t);
+    o.stop(t + len);
+  }
+  /* speaks recorded lines, one after another. later = wait for the line now playing */
+  let talk = [],
+    talkEnd = 0;
+  function say(keys, later) {
+    if (!voice || mode === "ear") return;
+    speak(keys, later);
+  }
+  function voiceBuf() {
+    if (vbuf) return vbuf;
+    vbuf = ac.createBuffer(1, vo.length, SR);
+    vbuf.getChannelData(0).set(vo);
+    return vbuf;
+  }
+  /* another app's music cannot be turned down, so over it the coach speaks louder: quiet parts are lifted, peaks are held */
+  let loud = null;
+  function voiceOut() {
+    if (!ownApp()) return ac.destination;
+    if (loud) return loud;
+    const c = ac.createDynamicsCompressor(),
+      g = ac.createGain(),
+      w = ac.createWaveShaper(),
+      f = new Float32Array(2049);
+    /* straight up to 0.7, then bends so it never passes 0.97 */
+    for (let i = 0; i < 2049; i++) {
+      const x = (i / 1024 - 1) * 2,
+        a = Math.abs(x);
+      f[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.27 * Math.tanh((a - 0.7) / 0.27));
+    }
+    w.curve = f;
+    c.threshold.value = -24;
+    c.knee.value = 6;
+    c.ratio.value = 12;
+    c.attack.value = 0.002;
+    c.release.value = 0.12;
+    g.gain.value = LOUD / 2; /* the curve covers -2 to 2 */
+    c.connect(g).connect(w).connect(ac.destination);
+    return (loud = c);
+  }
+  function speak(keys, later) {
+    if (!ac || !vo) return;
+    voiceBuf();
+    let at = ac.currentTime + 0.03;
+    if (later) at = Math.max(at, talkEnd);
+    else {
+      for (const s of talk)
+        try {
+          s.stop();
+        } catch {}
+      talk = [];
+    }
+    for (const k of keys)
+      if (vi[k]) {
+        const s = ac.createBufferSource();
+        s.buffer = vbuf;
+        s.connect(voiceOut());
+        s.start(at, vi[k][0], vi[k][1] + 0.05);
+        talk.push(s);
+        at += vi[k][1] + 0.07;
+      }
+    talk = talk.slice(-12);
+    talkEnd = at;
+  }
+  function cue(p) {
+    if (p.k === "down") beep(330);
+    if (p.k === "up" || p.k === "one") beep(880);
+    if (p.k === "go") {
+      beep(880, 0.3);
+      say(["go"]);
+    }
+    if (p.k === "hold") {
+      beep(580, 0.1);
+      beep(580, 0.1, 0.14);
+      say(["hold"]);
+    }
+  }
+
+  /* run: q = phases, i = index, end = clock time the phase ends */
+  let run = null,
+    reps = 0,
+    lastSec = -1,
+    lastTick = 0;
+  const now = () => Date.now();
+  const order = (e) =>
+    ({
+      up: ["up", "hold", "down"],
+      down: ["down", "hold", "up"],
+      one: ["one"],
+      still: ["hold"],
+      go: ["go"],
+    })[e.first].filter((k) => secs(e, k) > 0);
+  function begin(q) {
+    run = { q, i: 0, end: now() + q[0].s * 1000, left: 0, paused: false };
+    lastTick = now();
+    lastSec = -1;
+    cue(q[0]);
+    draw();
+  }
+  function start() {
+    const e = ex();
+    if (!e) return;
+    if ((done[e.id] || 0) >= e.sets) done[e.id] = 0;
+    musicGo();
+    reps = 0;
+    const q = [{ k: "ready", s: 5, rep: 1 }];
+    if (mode === "coach" || timed(e)) {
+      let o = order(e);
+      if (!o.length) o = ["up"];
+      for (let r = 1; r <= e.reps; r++)
+        o.forEach((k, j) =>
+          q.push({
+            k,
+            s: secs(e, k) || 1,
+            rep: r,
+            last: j === o.length - 1 && !timed(e),
+          }),
+        );
+    } else q.push({ k: "tap", s: 1e6, rep: 0 });
+    begin(q);
+  }
+  function count() {
+    reps++;
+    say([reps]);
+    if (!voice) beep(1040, 0.08);
+  }
+  function finish() {
+    const e = ex();
+    record(
+      e,
+      !run
+        ? undefined
+        : timed(e)
+          ? Math.max(1, Math.round(e.hold - Math.max(0, run.paused ? run.left : run.end - now()) / 1000))
+          : reps || undefined,
+    );
+    done[e.id] = (done[e.id] || 0) + 1;
+    let r = e.rest;
+    if (done[e.id] >= e.sets) {
+      const n = after(e.id);
+      if (n) cur = n.id;
+      else r = 0;
+    }
+    save();
+    run = null;
+    reps = 0;
+    beep(660, 0.15);
+    beep(990, 0.3, 0.17);
+    if (mode === "ear") r = 0;
+    if (r) begin([{ k: "rest", s: r }]);
+    const next = after(e.id) ? named(ex()) : ["workout-complete-well-done"];
+    say(["set-done", ...(r && cur === e.id ? resting(r) : next)], true);
+    if (!after(e.id)) musicEnd(5000);
+    list();
+    draw();
+  }
+  function step() {
+    const p = run.q[run.i];
+    if (p.k === "rest") {
+      run = null;
+      beep(880, 0.15);
+      beep(880, 0.15, 0.2);
+      beep(1175, 0.4, 0.4);
+      say(["rest-over"]);
+      draw();
+      return;
+    }
+    if (p.k === "hold" && p.tap) {
+      count();
+      if (reps >= ex().reps) return finish();
+      run.q = [{ k: "tap", s: 1e6 }];
+      run.i = 0;
+      run.end = now() + 1e9;
+      beep(880);
+      draw();
+      return;
+    }
+    if (p.last) count();
+    if (run.i + 1 >= run.q.length) return finish();
+    run.i++;
+    run.end += run.q[run.i].s * 1000;
+    lastSec = -1;
+    cue(run.q[run.i]);
+    draw();
+  }
+  function tick() {
+    mixer();
+    if (run?.ear) return sync();
+    const t = now(),
+      gap = t - lastTick;
+    lastTick = t;
+    if (day !== today() && !run && t - lastAt > RESTED) {
+      roll();
+      day = today();
+      save();
+      list();
+      draw();
+    }
+    if (!run || run.paused) return;
+    const p = run.q[run.i];
+    if (gap > 2000 && !/rest|tap|go/.test(p.k)) {
+      run.left = Math.max(200, run.end - t + gap);
+      run.paused = true;
+      draw();
+      return;
+    }
+    if (t >= run.end) step();
+    else {
+      const s = Math.ceil((run.end - t) / 1000);
+      if (s !== lastSec) {
+        if (
+          lastSec > 0 &&
+          ((/ready|rest|go/.test(p.k) && s <= 3) ||
+            (p.k === "hold" && (s <= 3 || s % 10 === 0)))
+        )
+          beep(500, 0.06, 0, 0.25);
+        lastSec = s;
+        draw();
+      }
+      ring();
+    }
+  }
+  function ring() {
+    let f = 0;
+    if (run) {
+      const p = run.q[run.i];
+      f =
+        p.k === "tap"
+          ? reps / ex().reps
+          : 1 - (run.paused ? run.left : run.end - now()) / (p.s * 1000);
+    }
+    $("ring").setAttribute(
+      "stroke-dashoffset",
+      100 - 100 * Math.min(1, Math.max(0, f)),
+    );
+    if (fullShown) $("flBar").style.transform = `scaleX(${Math.min(1, Math.max(0, f))})`;
+  }
+  const tapHold = (e) => e.first !== "one" && e.hold > 0;
+  const mmss = (s) =>
+    s >= 60
+      ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+      : s;
+  /* one plain sentence for every moment: what to do now */
+  let msg = ""; /* news about the voice, shown in Earbuds mode */
+  const secsText = (n) => n + (n === 1 ? " second" : " seconds");
+  function tell(e, p, k, fin) {
+    if (run?.paused) return "Tap Resume when you are ready to carry on.";
+    if (k === "idle") {
+      if (fin) return "You finished every set for today. Well done!";
+      if (mode === "ear")
+        return msg || (ownApp() ? "The coach speaks over your music. Keep this app open and the screen on." : "") || "A voice leads every set and rest, so pocket your phone. Press an earbud to pause, twice to skip.";
+      if (mode === "coach" || timed(e)) return "Tap Start set, then follow the screen. It counts for you and times your rest.";
+      return "Go at your own speed. Tap the big dial " + (tapHold(e) ? "when you reach the hold." : "after each rep.");
+    }
+    if (p.tap) return "Stay still. The rep counts when this reaches 0.";
+    return {
+      ready: "Get into position. The set starts at 0.",
+      down: "Go slowly for " + secsText(e.down) + ".",
+      hold: timed(e) ? "Stay still until the time is up." : "Stay still for " + secsText(e.hold) + ".",
+      up: "Steady effort for " + secsText(e.up) + ".",
+      one: "One full movement for each count.",
+      go: "Keep moving until the time is up.",
+      rest: run?.ear ? "Catch your breath. The next set starts by itself." : "Catch your breath. Tap Start set after the beep.",
+      tap: tapHold(e) ? "Tap the dial when you reach the hold." : "Tap the dial after each rep.",
+    }[k];
+  }
+  let pic = ""; /* the exercise picture now on screen */
+  function draw() {
+    const e = ex(),
+      p = run && run.q[run.i],
+      k = p ? p.k : "idle",
+      S = $("stage");
+    S.dataset.k = k;
+    const set = (i, t) => {
+      if ($(i).textContent !== String(t)) $(i).textContent = t;
+    };
+    $("hint").hidden = $("eg").hidden = !e;
+    if (!e) {
+      $("pic").innerHTML = pic = "";
+      set("name", "No exercises yet");
+      set("setline", "Add one to your plan to begin");
+      set("word", "");
+      set("num", "0");
+      set("sub", "reps");
+      set("main", "Add exercise");
+      $("a").hidden = $("b").hidden = true;
+      set("upnext", "");
+      $("live").hidden = true;
+      $("weight").hidden = true;
+      delete S.dataset.w;
+      drawFull(null, "idle", 0);
+      ring();
+      return;
+    }
+    const d = done[e.id] || 0,
+      fin = !run && all().every((x) => (done[x.id] || 0) >= x.sets),
+      s = run
+        ? Math.max(
+            0,
+            Math.ceil((run.paused ? run.left : run.end - now()) / 1000),
+          )
+        : 0;
+    const looks = e.g + e.name + egOf(e);
+    if (pic !== looks) {
+      pic = looks;
+      $("pic").innerHTML = picOf(e.name, e.g);
+    }
+    set("name", (k === "rest" ? "Next: " : "") + e.name);
+    set(
+      "setline",
+      fin
+        ? "All sets finished"
+        : d >= e.sets
+          ? "Finished, tap Start to repeat"
+          : `${e.g}, set ${d + 1} of ${e.sets}` + (run && k !== "rest" && hasW(e) && wt[e.id] ? ", " + fmtW(wt[e.id]) : ""),
+    );
+    const one = timed(e) && /hold|go/.test(k),
+      V = e.v || "Lift";
+    set("hint", tell(e, p, k, fin));
+    set(
+      "word",
+      run?.paused
+        ? "Paused"
+        : {
+            idle: fin ? "Workout done" : "Ready?",
+            ready: "Get set",
+            down: /Pull|Lift|Curl|Push up|Press/.test(V)
+              ? "Lower"
+              : "Return",
+            hold: "Hold",
+            up: V,
+            one: "Move",
+            go: "Keep going",
+            rest: "Rest",
+            tap: tapHold(e) ? "Tap to hold" : "Tap each rep",
+          }[k],
+    );
+    set(
+      "num",
+      k === "idle"
+        ? timed(e)
+          ? mmss(e.hold)
+          : e.reps
+        : k === "ready" || k === "rest" || one || p.tap
+          ? mmss(s)
+          : k === "tap"
+            ? reps
+            : p.rep,
+    );
+    $("num").className =
+      "big" + (["", " mid", " long"][Math.min(2, Math.max(0, $("num").textContent.length - 3))]);
+    set(
+      "sub",
+      k === "idle"
+        ? timed(e)
+          ? e.hold < 60
+            ? "seconds"
+            : "minutes"
+          : e.reps === 1
+            ? "rep"
+            : "reps"
+        : k === "tap"
+          ? `of ${e.reps} reps`
+          : p.tap
+            ? `rep ${reps + 1} of ${e.reps}`
+            : k === "ready" || k === "rest" || one
+              ? s < 60
+                ? "seconds"
+                : "minutes"
+              : `of ${e.reps}, ${s}s left`,
+    );
+    set(
+      "main",
+      !run
+        ? fin
+          ? "Finish workout"
+          : "Start set"
+        : run.paused
+          ? "Resume"
+          : k === "tap"
+            ? tapHold(e)
+              ? "Start hold"
+              : "Count rep"
+            : "Pause",
+    );
+    $("a").hidden = false;
+    $("b").hidden = !run && !d;
+    set(
+      "a",
+      k === "idle"
+        ? fin
+          ? "Repeat this exercise"
+          : d >= e.sets
+          ? "Next exercise"
+          : "Mark set as done"
+        : one
+          ? "Restart timer"
+          : k === "rest"
+            ? run.ear
+              ? "Stop workout"
+              : "Add 15 seconds"
+            : k === "ready"
+              ? "Skip countdown"
+              : k === "tap" || p?.tap
+                ? "Undo rep"
+                : "Repeat last rep",
+    );
+    set(
+      "b",
+      k === "idle"
+        ? "Undo a set"
+        : k === "rest"
+          ? "Skip rest"
+          : k === "ready"
+            ? "Cancel"
+            : "End set",
+    );
+    const l = all(),
+      at = l.findIndex((x) => x.id === e.id),
+      then = [...l.slice(at + 1), ...l.slice(0, at)].find((x) => (done[x.id] || 0) < x.sets);
+    set("upnext", then && k !== "rest" ? "Next exercise: " + then.name : "");
+    const showW = hasW(e) && (k === "rest" || (k === "idle" && !fin));
+    $("weight").hidden = !showW;
+    showW ? (S.dataset.w = "") : delete S.dataset.w;
+    if (showW) {
+      const was = lastSet(e.id);
+      set("wNum", wt[e.id] ? fmtW(wt[e.id]) : "Add weight");
+      set("wLast", was ? "Last set: " + (was.w ? `${was.r} × ${fmtW(was.w)}` : was.r + " reps") : "Tap to type it");
+      $("wDown").disabled = !wt[e.id];
+    }
+    /* small bar on the other pages while a rest or set is going */
+    $("live").hidden = !run || page === "workout";
+    if (run) set("liveT", (run.paused ? "Paused" : k === "rest" ? "Rest " + mmss(s) : "Set in progress"));
+    drawFull(e, k, s);
+    ring();
+  }
+  function press() {
+    if (!ex()) return go("plan/add");
+    if (run?.ear) {
+      au.paused ? au.play().catch(() => {}) : au.pause();
+      return;
+    }
+    if (!run && finished()) return go("today");
+    begins();
+  }
+  /* starts a set, or pauses, resumes or counts */
+  function begins() {
+    if (!run && mode === "ear") return earStart();
+    wake();
+    if (!run) return start();
+    const p = run.q[run.i];
+    if (run.paused) {
+      run.end = now() + run.left;
+      run.paused = false;
+      lastTick = now();
+    } else if (p.k === "tap") {
+      const e = ex();
+      if (tapHold(e)) return begin([{ k: "hold", s: e.hold, tap: 1 }]);
+      count();
+      if (reps >= e.reps) return finish();
+    } else {
+      run.left = run.end - now();
+      run.paused = true;
+    }
+    draw();
+  }
+  $("main").onclick = $("dial").onclick = press;
+  /* keyboard: Space works like the big button */
+  document.addEventListener("keydown", (v) => {
+    if (
+      v.code !== "Space" ||
+      v.repeat ||
+      page !== "workout" ||
+      document.querySelector("dialog[open]") ||
+      v.target.closest?.("button,input,select")
+    )
+      return;
+    v.preventDefault();
+    press();
+  });
+  $("a").onclick = () => {
+    if (run?.ear) return earA();
+    if (mode !== "ear") wake();
+    if (!run) {
+      const e = ex();
+      if (!e) return;
+      if (finished()) return begins();
+      if ((done[e.id] || 0) < e.sets) finish();
+      else {
+        cur =
+          after(e.id)?.id ||
+          all()[
+            (all().indexOf(all().find((x) => x.id === e.id)) + 1) %
+              all().length
+          ].id;
+        save();
+        list();
+        draw();
+      }
+      return;
+    }
+    const p = run.q[run.i];
+    if (p.k === "rest") {
+      p.s += 15;
+      run.paused ? (run.left += 15000) : (run.end += 15000);
+    } else if (p.k === "ready") {
+      run.paused = false;
+      run.end = now();
+      step();
+      return;
+    } else if (p.k === "tap") reps = Math.max(0, reps - 1);
+    else if (p.tap) {
+      run = { q: [{ k: "tap", s: 1e6 }], i: 0, end: now() + 1e9 };
+    } else {
+      const r = Math.max(1, p.rep - 1);
+      reps = r - 1;
+      run.i = run.q.findIndex((x) => x.rep === r && x.k !== "ready");
+      run.paused = false;
+      run.end = now() + run.q[run.i].s * 1000;
+      lastSec = -1;
+      cue(run.q[run.i]);
+    }
+    draw();
+  };
+  $("b").onclick = () => {
+    if (run?.ear) return earB();
+    if (!run) {
+      const e = ex();
+      done[e.id] = Math.max(0, (done[e.id] || 0) - 1);
+      unrecord(e);
+      save();
+      list();
+      draw();
+      return;
+    }
+    const k = run.q[run.i].k;
+    if (k === "rest" || k === "ready" || (!reps && !timed(ex()))) {
+      run = null;
+      reps = 0;
+      draw();
+    } else finish();
+  };
+  setInterval(tick, 60);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && run && (!run.ear || ownApp())) wake();
+  });
+
+  /* earbuds: each set and its rest is one real audio track, so it keeps playing with the phone locked.
+ Lines are recorded whole ("Set two of three") so they sound natural; joined words are only the fallback */
+  const SR = 22050,
+    LOUD = 1.8,
+    fileAu = new Audio();
+  /* the same controls as an audio file, but played piece by piece with Web Audio. An audio file would stop the music of another app; this does not claim the sound */
+  class MixAu extends EventTarget {
+    constructor() {
+      super();
+      Object.assign(this, { ev: [], dur: 0, paused: true, ended: false, pos: 0, from: 0, nodes: [], url: "" });
+    }
+    get src() {
+      return this.url;
+    }
+    set src(u) {
+      this.halt();
+      Object.assign(this, { url: u, paused: true, ended: false, pos: 0 });
+    }
+    get currentTime() {
+      return this.paused ? this.pos : Math.min(this.dur, Math.max(this.pos, ac.currentTime - this.from));
+    }
+    set currentTime(t) {
+      this.halt();
+      this.pos = Math.min(this.dur, Math.max(0, t));
+      this.ended = false;
+      if (!this.paused) this.lay();
+    }
+    play() {
+      wake();
+      if (!ac) return Promise.reject(new Error("no sound"));
+      if (!this.paused) return Promise.resolve();
+      if (this.ended) this.pos = 0;
+      this.paused = this.ended = false;
+      this.lay();
+      this.dispatchEvent(new Event("play"));
+      return Promise.resolve();
+    }
+    pause() {
+      if (this.paused) return;
+      this.pos = this.currentTime;
+      this.paused = true;
+      this.halt();
+      this.dispatchEvent(new Event("pause"));
+    }
+    halt() {
+      for (const n of this.nodes) {
+        n.onended = null;
+        try {
+          n.stop();
+        } catch {}
+      }
+      this.nodes = [];
+    }
+    /* everything that is still to come, from this.pos on */
+    lay() {
+      const t0 = ac.currentTime + 0.05,
+        p = this.pos;
+      this.from = t0 - p;
+      for (const [at, k, f, l, v] of this.ev) {
+        const len1 = k === null ? l : vi[k] ? vi[k][1] + 0.05 : 0,
+          late = Math.max(0, p - at);
+        if (late >= len1) continue;
+        const t = t0 + Math.max(0, at - p);
+        let n;
+        if (k === null) {
+          const g = ac.createGain();
+          n = ac.createOscillator();
+          n.frequency.value = f;
+          g.gain.setValueAtTime(v * 1.4, t);
+          g.gain.linearRampToValueAtTime(0, t + len1 - late);
+          n.connect(g).connect(ac.destination);
+          n.start(t);
+          n.stop(t + len1 - late);
+        } else {
+          n = ac.createBufferSource();
+          n.buffer = voiceBuf();
+          n.connect(voiceOut());
+          n.start(t, vi[k][0] + late, len1 - late);
+        }
+        this.nodes.push(n);
+      }
+      /* a silent source marks the end */
+      const z = ac.createConstantSource();
+      z.offset.value = 0;
+      z.connect(ac.destination);
+      z.start(t0);
+      z.stop(t0 + Math.max(0.01, this.dur - p));
+      z.onended = () => {
+        this.nodes = [];
+        this.pos = this.dur;
+        this.paused = this.ended = true;
+        this.dispatchEvent(new Event("ended"));
+      };
+      this.nodes.push(z);
+    }
+  }
+  const mixAu = new MixAu();
+  let au = fileAu;
+  let vo = null,
+    vi = null,
+    vbuf = null,
+    vload = null,
+    cache = {};
+  const NOVOICE = "The voice did not load. Check your internet and tap Start again, or use Coach me.";
+  /* voices/<id>.js holds one voice. To add one, put its file there, list it here and in sw.js */
+  const VOICES = [
+    ["bella", "Bella", "Female, high energy"],
+    ["grace", "Grace", "Female, warm"],
+    ["leo", "Leo", "Male, high energy"],
+    ["max", "Max", "Male, steady"],
+  ];
+  if (!VOICES.some((v) => v[0] === who)) who = "bella";
+  const inbox = {};
+  window.GymVoice = (id, index, mp3) => (inbox[id] = [index, mp3]);
+  const fetchVoice = (id) =>
+    new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = "voices/" + id + ".js";
+      s.onload = () => {
+        s.remove();
+        const got = inbox[id];
+        delete inbox[id];
+        got ? ok(got) : no();
+      };
+      s.onerror = () => {
+        s.remove();
+        no();
+      };
+      document.head.append(s);
+    });
+  async function decodeVoice(id) {
+    const [index, mp3] = await fetchVoice(id),
+      raw = atob(mp3),
+      bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const c = new (
+      window.OfflineAudioContext || window.webkitOfflineAudioContext
+    )(1, 1, SR);
+    const sound = await new Promise((ok, no) => c.decodeAudioData(bytes.buffer, ok, no));
+    return [index, sound.getChannelData(0)];
+  }
+  function useVoice([index, sound]) {
+    vi = index;
+    vo = sound;
+    vbuf = null;
+  }
+  function loadVoice() {
+    return (vload =
+      vload ||
+      (async () => {
+        try {
+          const id = who,
+            v = await decodeVoice(id);
+          if (id === who) useVoice(v);
+        } catch {
+          vload = null;
+          msg = NOVOICE;
+          if (!run) draw();
+        }
+      })());
+  }
+  let wanted = "";
+  async function pickVoice(id) {
+    wanted = id;
+    wake();
+    try {
+      const v = id === who && vo ? null : await decodeVoice(id);
+      if (wanted !== id) return;
+      if (v) useVoice(v);
+      who = id;
+      msg = "";
+      save();
+      list();
+      draw();
+      if (run) $("note").textContent = "The new voice starts with your next set.";
+      else speak(["hello"]);
+    } catch {
+      if (wanted === id) $("note").textContent = "That voice did not load. Check your internet and try again.";
+    }
+  }
+  $("who").onclick = (v) => {
+    const b = v.target.closest("[data-w]");
+    if (b) pickVoice(b.dataset.w);
+  };
+  const slug = (t) =>
+      t
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, ""),
+    /* the recorded name; "DB curls" is said as the exercise it means, "Dumbbell curl" */
+    clip = (e) => {
+      const k = [e.name, byKey.get(nameKey(e.name))?.name].map((n) => n && "n-" + slug(n)).find((k) => k && vi[k]);
+      return k ? [k] : null;
+    };
+  const dur = (t) => {
+    const m = Math.floor(t / 60),
+      x = t % 60,
+      o = [];
+    if (m) o.push(m, m > 1 ? "minutes" : "minute");
+    if (m && x) o.push("and");
+    if (x) o.push(x, x > 1 ? "seconds" : "second");
+    return o;
+  };
+  const len = (ks) =>
+    ks.reduce((a, k) => a + (vi[k] ? vi[k][1] + 0.07 : 0), 0);
+  /* a whole recorded line when there is one, otherwise its words joined */
+  const line = (whole, ...parts) => (vi && vi[whole] ? [whole] : parts),
+    resting = (r) => line("x-" + r, "rest", ...dur(r)),
+    named = (e) => (vi && clip(e) ? ["next", ...clip(e)] : ["next-exercise"]);
+  function build() {
+    const e = ex(),
+      d = done[e.id] || 0,
+      key = JSON.stringify([e, d, dn, chg, who, ownApp()]);
+    if (cache.key === key) return cache;
+    const ev = [],
+      q = [],
+      o = order(e).length ? order(e) : ["up"],
+      V = e.v || "Lift";
+    let t = 0;
+    const spk = (at, ...ks) => {
+        for (const k of ks)
+          if (vi[k]) {
+            ev.push([at, k]);
+            at += vi[k][1] + 0.07;
+          }
+        return at;
+      },
+      tone = (at, f, l = 0.09, v = 0.22) => ev.push([at, null, f, l, v]);
+    const seg = (k, n, x = {}) => {
+      q.push({ k, s: n, t, ...x });
+      t += n;
+    };
+    /* introduction */
+    let a = 0.4;
+    if (!d) a = spk(a, ...(clip(e) || ["next-exercise"])) + 0.25;
+    if (e.sets > 1)
+      a =
+        (d === e.sets - 1
+          ? spk(a, "last-set")
+          : spk(a, ...line(`s-${d + 1}-${e.sets}`, "set", d + 1, "of", e.sets))) + 0.2;
+    a = spk(a, ...(timed(e) ? line("d-" + e.hold, ...dur(e.hold)) : line("r-" + e.reps, e.reps, "reps"))) + 0.35;
+    a = spk(a, "get-ready") + 0.5;
+    for (const n of [3, 2, 1]) {
+      spk(a, n);
+      a += 1;
+    }
+    seg("ready", a, { rep: 1 });
+    /* the set */
+    const word = {
+      down: /Pull|Lift|Curl|Push up|Press/.test(V) ? "lower" : "return",
+      hold: "hold",
+      up: slug(V),
+    };
+    if (timed(e)) {
+      const T = e.hold,
+        k = o[0],
+        b = t;
+      tone(b, 880, 0.25);
+      spk(b + 0.2, k === "go" ? "go" : "hold");
+      if (T >= 40) spk(b + T / 2, "halfway");
+      const every = T > 300 ? 120 : 60;
+      for (let m = every; m < T - 20; m += every)
+        if (Math.abs(T / 2 - (T - m)) > 4)
+          spk(b + T - m, ...line("l-" + m, ...dur(m), "left"));
+      if (T > 120 && T / 2 !== 60)
+        if (every !== 60) spk(b + T - 60, ...line("l-60", 1, "minute", "left"));
+      if (T >= 20) spk(b + T - 10, "10-seconds-left");
+      for (const n of [3, 2, 1]) if (T >= 8) spk(b + T - n, n);
+      seg(k, T, { rep: 1 });
+    } else
+      for (let r = 1; r <= e.reps; r++)
+        o.forEach((k, j) => {
+          const n = Math.max(1, secs(e, k)),
+            first = j === 0,
+            last = j === o.length - 1,
+            endSay =
+              o.length > 1 &&
+              Math.max(1, secs(e, o[o.length - 1])) >= 1.6;
+          tone(t, k === "down" ? 330 : k === "hold" ? 580 : 880);
+          if (k === "hold") tone(t + 0.13, 580);
+          if (k === "one") spk(t + 0.05, r);
+          else if (endSay) {
+            spk(t + 0.05, word[k]);
+            if (last) spk(t + n - 0.85, r);
+          } else if (first) {
+            const z = spk(t + 0.05, r);
+            if (n >= 1.6) spk(z + 0.05, word[k]);
+          } else spk(t + 0.05, word[k]);
+          seg(k, n, { rep: r });
+        });
+    const setEnd = t;
+    /* the rest, and what comes next */
+    done[e.id] = d + 1;
+    const n = d + 1 < e.sets ? e : after(e.id);
+    if (d) done[e.id] = d;
+    else delete done[e.id];
+    tone(t, 660, 0.15, 0.3);
+    tone(t + 0.17, 990, 0.3, 0.3);
+    let z = spk(t + 0.6, "set-done") + 0.25;
+    if (n) {
+      let r = e.rest;
+      if (n !== e && (n.g !== e.g || !/Warm-up|Abs/.test(e.g))) r += chg;
+      if (r >= 20) z = spk(z, ...resting(r)) + 0.3;
+      if (n !== e)
+        z = spk(
+          z,
+          ...named(n),
+        );
+      r = Math.max(r, Math.ceil(z - t));
+      if (r >= 25) spk(t + r - 10, "10-seconds-left");
+      seg("rest", r);
+    } else {
+      z = spk(z, "workout-complete-well-done");
+      seg("rest", Math.ceil(z - t) + 1);
+    }
+    /* over another app's music the pieces are played one by one, so no file is needed */
+    if (ownApp()) {
+      if (cache.url && cache.url !== au.src) URL.revokeObjectURL(cache.url);
+      return (cache = { key, q, setEnd, ev, dur: t, url: "" });
+    }
+    /* mix to a WAV file */
+    const N = Math.ceil(t * SR),
+      buf = new ArrayBuffer(44 + N * 2),
+      w = new DataView(buf),
+      P = new Int16Array(buf, 44),
+      str = (p, x) =>
+        [...x].forEach((c, i) => w.setUint8(p + i, c.charCodeAt(0)));
+    str(0, "RIFF");
+    w.setUint32(4, 36 + N * 2, true);
+    str(8, "WAVEfmt ");
+    w.setUint32(16, 16, true);
+    w.setUint16(20, 1, true);
+    w.setUint16(22, 1, true);
+    w.setUint32(24, SR, true);
+    w.setUint32(28, SR * 2, true);
+    w.setUint16(32, 2, true);
+    w.setUint16(34, 16, true);
+    str(36, "data");
+    w.setUint32(40, N * 2, true);
+    const add = (i, v) => {
+      if (i < N)
+        P[i] = Math.max(-32767, Math.min(32767, P[i] + v * 32767));
+    };
+    for (const [at, k, f, l, v] of ev) {
+      const p = Math.round(at * SR);
+      if (k !== null) {
+        const b = Math.round(vi[k][0] * SR),
+          c = Math.min(vo.length - b, Math.round((vi[k][1] + 0.05) * SR));
+        for (let i = 0; i < c; i++) add(p + i, vo[b + i] * 0.95);
+      } else {
+        const c = Math.round(l * SR);
+        for (let i = 0; i < c; i++)
+          add(
+            p + i,
+            Math.sin((6.2832 * f * i) / SR) *
+              v *
+              Math.min(1, i / 80) *
+              (1 - i / c),
+          );
+      }
+    }
+    if (cache.url && cache.url !== au.src) URL.revokeObjectURL(cache.url);
+    return (cache = {
+      key,
+      q,
+      setEnd,
+      ev,
+      url: URL.createObjectURL(new Blob([buf], { type: "audio/wav" })),
+    });
+  }
+  function media() {
+    const m = navigator.mediaSession,
+      e = ex();
+    if (!m || !e) return;
+    try {
+      m.metadata = new MediaMetadata({
+        title: e.name,
+        artist: `${e.g}, set ${Math.min(e.sets, (done[e.id] || 0) + 1)} of ${e.sets}`,
+        album: "Gym rep coach",
+      });
+    } catch {}
+    const h = {
+      play: () => au.play(),
+      pause: () => au.pause(),
+      nexttrack: skip,
+      previoustrack: () => {
+        if (run?.ear) seek(run.q[run.i].k === "rest" ? run.setEnd : 0);
+      },
+    };
+    for (const k in h)
+      try {
+        m.setActionHandler(k, h[k]);
+      } catch {}
+  }
+  function earStart() {
+    const e = ex();
+    if (!e) return;
+    if (!vo) {
+      loadVoice().then(() => {
+        msg = vo ? "The voice is ready. Tap Start set." : NOVOICE;
+        draw();
+      });
+      msg = "Loading the voice…";
+      draw();
+      return;
+    }
+    msg = "";
+    try {
+      navigator.audioSession.type = ownApp() ? "ambient" : "playback";
+    } catch {}
+    const use = ownApp() ? mixAu : fileAu;
+    if (use !== au) {
+      au.pause();
+      au = use;
+    }
+    if ((done[e.id] || 0) >= e.sets) done[e.id] = 0;
+    const T = build(),
+      old = au.src;
+    run = {
+      ear: 1,
+      q: T.q,
+      setEnd: T.setEnd,
+      ev: T.ev,
+      i: 0,
+      end: now() + T.q[0].s * 1000,
+      left: T.q[0].s * 1000,
+      paused: false,
+      counted: false,
+    };
+    musicGo();
+    if (au === mixAu) Object.assign(mixAu, { ev: T.ev, dur: T.dur });
+    au.src = T.url;
+    au.play().catch(() => sync());
+    if (old && old !== T.url && old.startsWith("blob:"))
+      URL.revokeObjectURL(old);
+    if (!ownApp()) media();
+    draw();
+  }
+  function stop() {
+    if (mOn) pauseSong();
+    run = null;
+    reps = 0;
+    au.pause();
+    songMedia();
+    list();
+    draw();
+  }
+  function seek(t) {
+    try {
+      au.currentTime = t + 0.01;
+    } catch {}
+    sync();
+  }
+  function skip() {
+    if (!run?.ear) return;
+    if (run.counted) next();
+    else {
+      const p = run.q[run.i];
+      if (p.k !== "ready") run.got = Math.max(1, timed(ex()) ? Math.round(p.s - run.left / 1000) : p.rep - 1);
+      seek(run.setEnd);
+      au.play().catch(() => {});
+    }
+  }
+  function next() {
+    const e = ex();
+    if (e && (done[e.id] || 0) < e.sets) earStart();
+    else stop();
+  }
+  function credit() {
+    if (run.counted) return;
+    const e = ex();
+    run.counted = true;
+    record(e, run.got);
+    done[e.id] = (done[e.id] || 0) + 1;
+    let more = true;
+    if (done[e.id] >= e.sets) {
+      const n = after(e.id);
+      if (n) cur = n.id;
+      else more = false;
+    }
+    save();
+    list();
+    if (more) build();
+  }
+  function sync() {
+    if (!run?.ear) return;
+    const c = au.currentTime,
+      q = run.q;
+    let i = q.length - 1;
+    while (i && c < q[i].t) i--;
+    run.i = i;
+    run.left = Math.max(0, (q[i].t + q[i].s - c) * 1000);
+    run.end = now() + run.left;
+    run.paused = au.paused && !au.ended;
+    if (c >= run.setEnd) credit();
+    draw();
+  }
+  for (const x of [fileAu, mixAu]) {
+    for (const k of ["timeupdate", "pause", "play"]) x.addEventListener(k, sync);
+    x.addEventListener("ended", () => {
+      if (run?.ear && au === x) {
+        credit();
+        next();
+      }
+    });
+  }
+  function earA() {
+    const p = run.q[run.i];
+    if (p.k === "rest") stop();
+    else if (p.k === "ready" || timed(ex())) seek(run.q[1].t);
+    else
+      seek(
+        run.q.find(
+          (x) => x.k !== "ready" && x.rep === Math.max(1, p.rep - 1),
+        ).t,
+      );
+  }
+  function earB() {
+    const p = run.q[run.i];
+    if (p.k === "rest") next();
+    else if (p.k === "ready" || (p.rep === 1 && !timed(ex()))) stop();
+    else skip();
+  }
+  $("chg").onclick = () => {
+    chg = { 0: 30, 30: 60, 60: 90 }[chg] || 0;
+    save();
+    list();
+  };
+  loadVoice();
+
+  /* plan */
+  const full = (e) => desc(e) + (hasW(e) && wt[e.id] ? ", " + fmtW(wt[e.id]) : "");
+  const desc = (e) =>
+    timed(e)
+      ? `${e.sets > 1 ? e.sets + " sets of " : ""}${e.hold < 60 ? e.hold + " seconds" : +(e.hold / 60).toFixed(1) + (e.hold === 60 ? " minute" : " minutes")}`
+      : `${e.sets} ${e.sets === 1 ? "set" : "sets"} of ${e.reps} reps` +
+        (tapHold(e) ? `, ${e.hold}s hold` : "");
+  const left = (l) =>
+    Math.round(
+      l.reduce(
+        (a, e) =>
+          a +
+          Math.max(0, e.sets - (done[e.id] || 0)) *
+            (5 +
+              e.rest +
+              e.reps * order(e).reduce((x, k) => x + secs(e, k), 0)),
+        0,
+      ) /
+        60 +
+        (mode === "ear"
+          ? (l.filter(
+              (e) =>
+                (done[e.id] || 0) < e.sets && !/Warm-up|Abs/.test(e.g),
+            ).length *
+              chg) /
+            60
+          : 0),
+    );
+  /* ---------- PAGES ----------
+     Each page has its own address (#today, #workout, #plan, #plan/<exercise>, #music, #history, #history/<workout or exercise>, #profile, #profile/<new, day or measurement>, #settings), so the Back button works.
+     They live in one document on purpose: loading a new document would stop the timer and the voice. */
+  const PAGES = ["today", "workout", "plan", "music", "history", "profile", "settings"],
+    TITLES = { today: "Today", workout: "Workout", plan: "Plan", music: "Music", history: "History", profile: "Profile", settings: "Settings" };
+  let page = "",
+    sub = "" /* the exercise being edited, or "new" */,
+    pd = dn /* the day shown on the Plan page */,
+    planY = 0,
+    dirty = false,
+    kept = null /* Add page: what was chosen before leaving to create an exercise */,
+    moving = false /* Plan: changing the order */,
+    sel = null /* Plan: ids being selected, or null */;
+  const wide = matchMedia("(min-width: 900px)"),
+    inSet = () => !!run && run.q[run.i].k !== "rest",
+    tell1 = (t) => {
+      $("note").textContent = "";
+      $("note").textContent = t;
+    };
+  function go(to, replace) {
+    if (location.hash === "#" + to) return route();
+    replace ? location.replace("#" + to) : (location.hash = to);
+  }
+  function route() {
+    closeEg();
+    let h = location.hash.slice(1);
+    try {
+      h = decodeURIComponent(h);
+    } catch {}
+    const cut = h.indexOf("/"),
+      p = cut < 0 ? h : h.slice(0, cut),
+      to = PAGES.includes(p) ? p : "today";
+    let s = ["plan", "history", "profile"].includes(to) && cut > 0 ? h.slice(cut + 1) : "";
+    if (to === "history" && s && !validSub(s)) s = "";
+    if (to === "profile" && s && !validBody(s)) s = "";
+    if (to === "plan" && s && !["new", "add", "paste"].includes(s) && !every().some((e) => e.id === s)) s = "";
+    if (to === page && s === sub) return;
+    if (page === "workout" && inSet()) {
+      location.replace("#workout");
+      return askLeave(to);
+    }
+    if (dirty) {
+      if (!confirm("Leave without saving your changes?")) {
+        location.replace("#" + page + "/" + encodeURIComponent(sub));
+        return;
+      }
+      dirty = false;
+    }
+    if (sel) endSel();
+    if (to !== "plan" || !/^(new|add)$/.test(s)) kept = null;
+    const first = !page,
+      from = page,
+      wasSub = sub;
+    if (from && !wasSub) planY = scrollY;
+    page = to;
+    sub = s;
+    for (const x of PAGES) $("p-" + x).hidden = x !== to;
+    document.body.dataset.page = to;
+    /* adding uses the whole phone screen: no menu */
+    s ? (document.body.dataset.sub = to === "plan" && /^(add|paste)$/.test(s) ? "full" : "") : delete document.body.dataset.sub;
+    /* History and Music are opened from Profile, so Profile stays marked in the menu */
+    const tab = to === "history" || to === "music" ? "profile" : to;
+    for (const a of document.querySelectorAll("nav a"))
+      a.hash === "#" + tab ? a.setAttribute("aria-current", tab === to ? "page" : "true") : a.removeAttribute("aria-current");
+    document.title = TITLES[to] + " - Gym rep coach";
+    if (to === "plan") {
+      if (from !== "plan" && !s) pd = dn;
+      openForm();
+    }
+    if (to === "profile") openBody();
+    list();
+    draw();
+    const samePlan = from === to; /* a list and its detail page */
+    if (!(samePlan && wide.matches)) scrollTo(0, samePlan && !s ? planY : 0);
+    if (!first) (s ? $(to === "plan" ? (/^(add|paste)$/.test(s) ? "adT" : "dt") : to === "history" ? "hT" : s[0] === "m" ? "bT" : "bfT") : $("p-" + to).querySelector("h1")).focus({ preventScroll: true });
+  }
+  addEventListener("hashchange", route);
+  $("x").onclick = () => go("today");
+  $("live").onclick = () => go("workout");
+  $("start").onclick = () => {
+    if (!ex()) return go("plan/add");
+    if (!run && finished()) return go("history/" + encodeURIComponent("w/" + todays()?.a));
+    if (!run) begins();
+    go("workout");
+  };
+
+  /* leaving in the middle of a set: pause it and ask */
+  function askLeave(to) {
+    if ($("leave").open) return;
+    const p = run.q[run.i],
+      paused = run.paused || p.k === "tap";
+    let stopIt = false;
+    if (!paused) {
+      if (run.ear) au.pause();
+      else {
+        run.left = run.end - now();
+        run.paused = true;
+      }
+      draw();
+    }
+    $("stay").onclick = () => $("leave").close();
+    $("quit").onclick = () => {
+      stopIt = true;
+      $("leave").close();
+    };
+    $("leave").onclose = () => {
+      if (stopIt) {
+        stop();
+        go(to, true);
+      } else if (!paused && run) press();
+    };
+    $("leave").showModal();
+  }
+
+  /* ---------- LISTS ---------- */
+  const groups = (l) => gord.map((g) => [g, l.filter((e) => e.g === g)]).filter((x) => x[1].length),
+    tile = (e) => `<span class="pic">${picOf(e.name, e.g)}</span>`,
+    dayTabs = (sel, withNames) =>
+      dayKeys()
+        .map(
+          (k) =>
+            `<button data-d="${k}" aria-pressed="${+k === sel}">${nd > 4 ? `<b class="dm"><small>Day</small> ${k}</b>` : `<b>Day ${k}</b>`}${withNames ? esc(dayName(k)) : ""}</button>`,
+        )
+        .join("");
+  /* Groups fold. Wide screens show them all; phones show only the current one. Tapping a heading overrides that. */
+  const folds = {};
+  let lastG = "",
+    lastSide = "";
+  wide.addEventListener("change", () => list());
+  function list() {
+    const e = ex(),
+      l = all(),
+      fin = finished(),
+      sum = (m, f) => m.reduce((a, x) => a + f(x), 0),
+      did = (x) => Math.min(x.sets, done[x.id] || 0);
+    if (e?.g !== lastG) {
+      delete folds[e?.g];
+      lastG = e?.g;
+    }
+    /* today */
+    const sets = sum(l, (x) => x.sets),
+      ok = sum(l, did),
+      m = left(l);
+    $("dayno").textContent = `Today, day ${dn} of your plan`;
+    $("dayname").textContent = dayName(dn);
+    $("tdays").innerHTML = dayTabs(dn);
+    $("prog").innerHTML = `<i style="width:${sets ? (100 * ok) / sets : 0}%"></i>`;
+    $("sum").textContent = `${ok} of ${sets} sets done${m ? `, about ${m} minutes left` : ""}`;
+    $("card").innerHTML = !e
+      ? "<div><h2>No exercises yet</h2><p>Add some to this day to begin.</p></div>"
+      : fin
+        ? `${tile(e)}<div><small>Workout done</small><h2>Well done!</h2><p>You finished every set for today.</p></div>`
+        : `${tile(e)}<div><small>${ok ? "Up next" : "First up"}</small><h2>${esc(e.name)}</h2><p>${esc(full(e))}${done[e.id] ? `, ${did(e)} done` : ""}</p></div>${ASK(e)}`;
+    $("start").hidden = fin && !run && !todays();
+    $("start").textContent = !e ? "Add an exercise" : fin && !run ? "See this workout" : run || ok ? "Continue workout" : "Start workout";
+    $("how2").hidden = !e || fin;
+    $("modeName").textContent = "Counting: " + { ear: "Earbuds", coach: "Coach me", tap: "I'll tap" }[mode];
+    const html = groups(l)
+      .map(([g, x]) => {
+        const t = sum(x, (y) => y.sets),
+          d = sum(x, did),
+          open = folds[g] ?? (g === e?.g || (wide.matches && d < t));
+        return (
+          `<li class="grp"><details${open ? " open" : ""}><summary class="g" data-f="${g}"><h3>${g}</h3><span>${d >= t ? "Done" : `${d} of ${t} sets`}</span></summary><ul>` +
+          x
+            .map((y) => {
+              const n = did(y),
+                on = y.id === e?.id && !fin;
+              return `<li class="${on ? "on" : ""}${n >= y.sets ? " full" : ""}"><button class="pick" data-p="${esc(y.id)}" aria-current="${on}">${tile(y)}<span><b>${esc(y.name)}${on ? '<i class="now">Now</i>' : ""}</b>${esc(full(y))}</span></button><span class="count" role="img" aria-label="${n} of ${y.sets} sets done">${n >= y.sets ? "✓<small>done</small>" : n + "/" + y.sets + "<small>sets</small>"}</span>${ASK(y)}</li>`;
+            })
+            .join("") +
+          "</ul></details></li>"
+        );
+      })
+      .join("");
+    $("list").innerHTML = $("sideList").innerHTML = html;
+    /* on wide screens, bring the current exercise into view when it changes */
+    const here = page === "workout" && $("sideList").querySelector(".on");
+    if (here && e.id !== lastSide) {
+      lastSide = e.id;
+      $("side").scrollTop += here.getBoundingClientRect().top - $("side").getBoundingClientRect().top - 140;
+    }
+    planPage();
+    drawDoors();
+    settingsPage();
+    if (page === "music") drawMusic();
+    if (page === "history") historyPage();
+    if (page === "profile") profilePage();
+  }
+  $("tdays").onclick = (v) => {
+    const b = v.target.closest("[data-d]");
+    if (!b) return;
+    if (run) return tell1("Finish or stop the set or rest before switching day.");
+    dn = +b.dataset.d;
+    cur = "";
+    cur = ex()?.id;
+    save();
+    list();
+    draw();
+  };
+  $("list").onclick = $("sideList").onclick = (v) => {
+    const s = v.target.closest("summary"),
+      p = v.target.closest("[data-p]"),
+      q = v.target.closest("[data-eg]");
+    if (q) return askEg(all().find((x) => x.id === q.dataset.eg));
+    if (s) folds[s.dataset.f] = !s.parentNode.open;
+    if (!p) return;
+    if (inSet()) return tell1("End this set before switching exercise.");
+    if (run?.ear) stop(); /* the voice track already leads to another exercise */
+    cur = p.dataset.p;
+    save();
+    list();
+    draw();
+    go("workout");
+  };
+
+  /* ---------- PLAN PAGE ----------
+     Three ways to use the list: tap to edit, "Change order" (moving), and "Select" (sel = the chosen exercise ids).
+     Press and hold a row to start selecting. Swipe a row to see its delete button. */
+  const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>';
+  function planPage() {
+    const l = planOf(pd),
+      gs = groups(l),
+      arrows = (attr, id, name, i, n) =>
+        `<button class="mv" ${attr}="${esc(id)}" data-by="-1" aria-label="Move ${esc(name)} up"${i ? "" : " disabled"}>↑</button><button class="mv" ${attr}="${esc(id)}" data-by="1" aria-label="Move ${esc(name)} down"${i < n - 1 ? "" : " disabled"}>↓</button>`;
+    openRow = null;
+    $("pdays").innerHTML = dayTabs(pd);
+    $("pname").textContent = dayName(pd);
+    $("moreWrap").hidden = $("add").hidden = moving || !!sel;
+    $("moved").hidden = !moving;
+    $("allSel").hidden = !sel;
+    $("rename").hidden = moving || !!sel;
+    $("mSel").disabled = $("mOrder").disabled = !l.length;
+    $("mPdf").disabled = $("mCopy").disabled = !every().length;
+    $("plist").innerHTML = gs
+      .map(
+        ([g, x], gi) =>
+          `<li class="grp"><div class="g"><h3>${g}</h3>${moving ? arrows("data-mg", g, g, gi, gs.length) : `<button class="gsel quiet" data-sg="${g}"></button>`}</div><ul>` +
+          x
+            .map((e, i) => {
+              const words = `<i class="tick" aria-hidden="true"></i>${tile(e)}<span><b>${esc(e.name)}</b>${esc(full(e))}${e.d === "0" ? ", every day" : ""}</span>`;
+              return `<li class="${e.id === sub ? "on" : ""}">${moving ? `<div class="pick">${words}</div>${arrows("data-mv", e.id, e.name, i, x.length)}` : `<button class="bin" data-bin="${esc(e.id)}" aria-label="Delete ${esc(e.name)}" hidden>${BIN}</button><button class="pick chev" data-e="${esc(e.id)}">${words}</button>`}</li>`;
+            })
+            .join("") +
+          "</ul></li>",
+      )
+      .join("");
+    marks();
+  }
+  /* shows what is selected without building the list again, so a finger that is still down keeps its row */
+  function marks() {
+    const l = planOf(pd);
+    if (sel) for (const id of sel) if (!l.some((e) => e.id === id)) sel.delete(id);
+    const n = sel ? sel.size : 0;
+    $("psum").textContent = moving
+      ? "Use the arrows to change the order, then tap Done."
+      : sel
+        ? "Tap exercises to select them."
+        : !l.length
+          ? "No exercises on this day yet. Tap Add exercises."
+          : `${count1(l.length, "exercise")}. Tap one to change it. ${matchMedia("(pointer: coarse)").matches ? "Press and hold to select several, or swipe one to delete it." : "Use More to select several."}`;
+    sel ? (document.body.dataset.sel = "") : delete document.body.dataset.sel;
+    $("selbar").hidden = !sel;
+    $("selN").textContent = n ? n + " selected" : "None selected";
+    $("selDel").disabled = $("selEd").disabled = !n;
+    $("allSel").textContent = n && n === l.length ? "Select none" : "Select all";
+    for (const b of $("plist").querySelectorAll("[data-e]")) {
+      const on = !!sel && sel.has(b.dataset.e);
+      sel ? b.setAttribute("aria-pressed", on) : b.removeAttribute("aria-pressed");
+      b.parentNode.classList.toggle("sel", on);
+    }
+    for (const b of $("plist").querySelectorAll("[data-sg]")) {
+      const g = l.filter((e) => e.g === b.dataset.sg);
+      b.textContent = sel && g.every((e) => sel.has(e.id)) ? "Clear" : "Select all";
+      b.setAttribute("aria-label", b.textContent + " " + b.dataset.sg);
+    }
+  }
+  /* selecting adds one step to the browser history, so the phone's Back button leaves it */
+  function startSel(id) {
+    if (moving) return;
+    shut();
+    sel = new Set(id ? [id] : []);
+    try {
+      history.pushState({ sel: 1 }, "");
+    } catch {}
+    planChrome();
+  }
+  function endSel() {
+    sel = null;
+    planChrome();
+  }
+  /* everything around the list */
+  function planChrome() {
+    $("moreWrap").hidden = $("add").hidden = $("rename").hidden = !!sel;
+    $("allSel").hidden = !sel;
+    marks();
+  }
+  function leaveSel() {
+    endSel();
+    if (history.state?.sel) history.back();
+  }
+  addEventListener("popstate", () => sel && endSel());
+  const flip = (ids) => {
+    const all1 = ids.every((i) => sel.has(i));
+    for (const i of ids) all1 ? sel.delete(i) : sel.add(i);
+    marks();
+  };
+  $("allSel").onclick = () => flip(planOf(pd).map((e) => e.id));
+  $("selX").onclick = leaveSel;
+  $("selDel").onclick = () => drop([...sel]);
+  addEventListener("keydown", (v) => {
+    if (v.key !== "Escape" || document.querySelector("dialog[open]")) return;
+    if (!$("menu").hidden) {
+      menu(false);
+      $("more").focus();
+    } else if (openRow) shut();
+    else if (sel) leaveSel();
+  });
+
+  /* the More menu */
+  function menu(on) {
+    $("menu").hidden = !on;
+    $("more").setAttribute("aria-expanded", on);
+    if (on) $("menu").querySelector("button:not(:disabled)")?.focus();
+  }
+  $("more").onclick = () => menu($("menu").hidden);
+  addEventListener("pointerdown", (v) => {
+    if (!v.target.closest?.("#moreWrap")) menu(false);
+    if (openRow && !openRow.contains(v.target)) shut();
+  });
+  $("menu").onclick = (v) => {
+    const b = v.target.closest("button");
+    if (!b) return;
+    menu(false);
+    if (b.id === "mSel") {
+      startSel();
+      $("allSel").focus();
+    } else if (b.id === "mPaste") go("plan/paste");
+    else if (b.id === "mOrder") {
+      moving = true;
+      planPage();
+      $("moved").focus();
+    } else openExport(b.id === "mPdf" ? "pdf" : "text");
+  };
+  $("moved").onclick = () => {
+    moving = false;
+    planPage();
+    $("more").focus();
+  };
+  $("pdays").onclick = (v) => {
+    const b = v.target.closest("[data-d]");
+    if (!b) return;
+    pd = +b.dataset.d;
+    sel?.clear();
+    planPage();
+    if (sub === "add" || sub === "paste") {
+      aDays = String(pd);
+      drawAdd();
+    }
+  };
+
+  /* press and hold, and swipe */
+  let openRow = null /* the row whose delete button shows */,
+    touch = null /* the finger that is down */,
+    swallow = false /* this press already did something, so it is not a tap too */;
+  const BINW = 84;
+  function slide(li, x, glide) {
+    const pick = li.querySelector(".pick"),
+      bin = li.querySelector(".bin");
+    li.classList.toggle("glide", !!glide);
+    pick.style.transform = x ? `translateX(${x}px)` : "";
+    bin.hidden = !x;
+    bin.style.width = Math.abs(x) + "px";
+    li.classList.toggle("fromLeft", x > 0);
+  }
+  function shut() {
+    if (openRow) slide(openRow, 0);
+    openRow = null;
+  }
+  const letGo = () => {
+    clearTimeout(touch?.hold);
+    touch = null;
+  };
+  $("plist").onpointerdown = (v) => {
+    swallow = false;
+    letGo();
+    binDown = v.isPrimary && !v.button ? v.target.closest("[data-bin]") : null;
+    const pick = v.target.closest("[data-e]");
+    if (!pick || !v.isPrimary || v.button || moving) return;
+    const li = pick.parentNode,
+      was = openRow === li ? li.offX : 0;
+    if (openRow) swallow = true; /* a tap beside an open delete button only closes it */
+    touch = { id: v.pointerId, x: v.clientX, y: v.clientY, li, was, pick };
+    if (!sel && !openRow)
+      touch.hold = setTimeout(() => {
+        letGo();
+        swallow = true;
+        navigator.vibrate?.(15);
+        startSel(pick.dataset.e);
+      }, 500);
+  };
+  $("plist").onpointermove = (v) => {
+    const t = touch;
+    if (!t || v.pointerId !== t.id) return;
+    const dx = v.clientX - t.x,
+      dy = v.clientY - t.y;
+    if (!t.swipe) {
+      if (Math.hypot(dx, dy) < 10) return;
+      clearTimeout(t.hold);
+      /* the edges of the screen belong to the phone's own Back swipe */
+      const edge = t.x < 24 || t.x > innerWidth - 24;
+      if (sel || edge || v.pointerType === "mouse" || Math.abs(dx) < Math.abs(dy) * 1.2) return letGo();
+      t.swipe = swallow = true;
+      if (openRow !== t.li) shut();
+      try {
+        t.pick.setPointerCapture(v.pointerId);
+      } catch {}
+    }
+    t.at = Math.max(-BINW - 16, Math.min(BINW + 16, t.was + dx));
+    slide(t.li, t.at);
+  };
+  /* right after a swipe, a browser may not turn a tap into a click. If no click comes, the lifted finger counts as one.
+     The short wait keeps a late click from landing on the pop-up that opens next. */
+  let binDown = null,
+    binT;
+  function tapBin(b) {
+    clearTimeout(binT);
+    binDown = null;
+    if (b.isConnected) drop([b.dataset.bin]);
+  }
+  $("plist").onpointerup = (v) => {
+    const b = binDown;
+    if (b && v.target.closest("[data-bin]") === b) {
+      clearTimeout(binT);
+      binT = setTimeout(() => tapBin(b), 350);
+      return;
+    }
+    const t = touch;
+    letGo();
+    if (!t) return;
+    if (!t.swipe) return shut();
+    const far = Math.abs(t.at) > BINW / 2 && (!t.was || Math.sign(t.at) === Math.sign(t.was));
+    t.li.offX = far ? Math.sign(t.at) * BINW : 0;
+    slide(t.li, t.li.offX, far);
+    openRow = far ? t.li : null;
+  };
+  $("plist").onpointercancel = () => {
+    const t = touch;
+    letGo();
+    if (t?.swipe) {
+      slide(t.li, 0);
+      openRow = null;
+    }
+  };
+  /* a held finger must not open the phone's own menu */
+  $("plist").oncontextmenu = (v) => v.target.closest("[data-e]") && !moving && v.preventDefault();
+  addEventListener("scroll", () => !touch?.swipe && shut(), { passive: true });
+
+  $("plist").onclick = (v) => {
+    const bin = v.target.closest("[data-bin]"),
+      e = v.target.closest("[data-e]"),
+      b = v.target.closest(".mv");
+    if (bin) return tapBin(bin);
+    if (swallow && v.detail) {
+      swallow = false;
+      return;
+    }
+    if (sel) {
+      if (e) return flip([e.dataset.e]);
+      const g = v.target.closest(".g")?.querySelector("[data-sg]")?.dataset.sg;
+      return g && flip(planOf(pd).filter((x) => x.g === g).map((x) => x.id));
+    }
+    if (e) return go("plan/" + encodeURIComponent(e.dataset.e));
+    if (!b) return;
+    if (inSet()) return tell1("End this set before changing the plan.");
+    const by = +b.dataset.by,
+      gs = groups(planOf(pd));
+    let same;
+    if (b.dataset.mg) {
+      /* put this group on the other side of its neighbour */
+      const g = b.dataset.mg,
+        to = gs[gs.findIndex((x) => x[0] === g) + by]?.[0];
+      if (!to) return;
+      gord = gord.filter((x) => x !== g);
+      gord.splice(gord.indexOf(to) + (by > 0 ? 1 : 0), 0, g);
+      same = `[data-mg="${CSS.escape(g)}"]`;
+      save();
+      list();
+      draw();
+    } else {
+      const id = b.dataset.mv,
+        x = gs.map((y) => y[1]).find((y) => y.some((e) => e.id === id)),
+        i = x.findIndex((e) => e.id === id),
+        a = x[i],
+        c = x[i + by];
+      if (!c) return;
+      same = `[data-mv="${CSS.escape(id)}"]`;
+      put({ ...a, n: c.n }, { ...c, n: a.n });
+    }
+    /* keep the finger or keyboard on the same item */
+    const again = [...$("plist").querySelectorAll(same)];
+    (again.find((y) => y.dataset.by === b.dataset.by && !y.disabled) || again.find((y) => !y.disabled))?.focus();
+  };
+  $("rename").onclick = () => {
+    $("renT").textContent = "Rename day " + pd;
+    $("renI").value = dayName(pd);
+    $("renI").placeholder = autoName(pd);
+    $("renAuto").hidden = !ownNames[pd];
+    $("renTip").textContent = ownNames[pd] ? "This is your own name for the day." : "This name follows your exercises. Type your own to keep it fixed.";
+    $("ren").showModal();
+    $("renI").select();
+  };
+  $("renAuto").onclick = () => {
+    delete ownNames[pd];
+    save();
+    $("ren").close();
+    list();
+  };
+  $("renX").onclick = () => $("ren").close();
+  $("renF").onsubmit = (v) => {
+    v.preventDefault();
+    const t = $("renI").value.trim();
+    /* empty, or the same as the automatic name: the day is named by its exercises */
+    if (!t || t === autoName(pd)) delete ownNames[pd];
+    else ownNames[pd] = t;
+    save();
+    $("ren").close();
+    list();
+  };
+
+  /* ---------- EDIT EXERCISE PAGE ---------- */
+  const F = {
+    name: "fName",
+    g: "fGroup",
+    sets: "fSets",
+    reps: "fReps",
+    first: "fFirst",
+    down: "fDown",
+    hold: "fHold",
+    up: "fUp",
+    rest: "fRest",
+  };
+  let fd = "1" /* the days chosen in the form */,
+    typed = false /* numbers changed by hand: a known name no longer fills them in */;
+  $("fGroup").innerHTML = G.map((g) => `<option>${g}</option>`).join("");
+  function openForm() {
+    dirty = false;
+    const full1 = sub === "add" || sub === "paste";
+    $("editor").hidden = !sub || full1;
+    $("picker").hidden = !full1;
+    $("empty").hidden = !!sub;
+    if (!sub) return;
+    if (full1) return openAdd();
+    const e = every().find((x) => x.id === sub) || {
+      ...tplOf(newName || "-", newName ? "" : dayGroups()[0]),
+      name: newName,
+      d: kept?.d || String(pd),
+    };
+    newName = "";
+    typed = false;
+    if (!visDays(e).includes(String(pd))) pd = +(visDays(e)[0] || pd);
+    fd = e.d;
+    dayChips("fDays", fd);
+    $("fMore").open = false;
+    $("again").hidden = sub !== "new";
+    for (const k in F) $(F[k]).value = e[k];
+    $("fKg").value = wt[e.id] ? round1(shown(wt[e.id])) : "";
+    $("lKg").textContent = `Weight, ${unit}`;
+    kind();
+    $("dt").textContent = sub === "new" ? "Create your own exercise" : "Edit exercise";
+    $("del").hidden = sub === "new";
+    $("planEdit").scrollTop = 0;
+  }
+  function kind() {
+    const k = $("fFirst").value,
+      t = /still|go/.test(k),
+      h = (i, x) => ($(i).closest("label").hidden = x);
+    h("fReps", t);
+    h("fUp", t);
+    h("fHold", k === "one");
+    h("fKg", t);
+    /* a timer shows its time in place of the reps */
+    t ? $("fReps").closest("label").after($("fHold").closest("label")) : $("fUp").closest("label").before($("fHold").closest("label"));
+    h("fDown", t || k === "one");
+    $("fMoreT").textContent = "Type and speed: " + (t ? "timer" : k === "one" ? "steady" : k === "down" ? "lower first" : "lift first");
+    $("lHold").textContent = t ? "Time, seconds" : "Hold, seconds";
+    $("lUp").textContent = k === "one" ? "Seconds per rep" : "Lift, seconds";
+    $("fHelp").textContent = {
+      down: "You go down first, hold, then push back up.",
+      up: "You lift or pull first, hold, then lower slowly.",
+      one: "The same movement again and again, with no hold.",
+      still: "You stay in one position until the time is up.",
+      go: "You keep moving until the time is up.",
+    }[k];
+    total();
+  }
+  /* tells the person what their numbers add up to */
+  function total() {
+    const v = (i) => Math.max(0, +$(i).value || 0),
+      k = $("fFirst").value,
+      t = /still|go/.test(k),
+      each = t ? v("fHold") : k === "one" ? v("fUp") || 1 : v("fDown") + v("fHold") + v("fUp"),
+      set = t ? each : each * v("fReps"),
+      say = (s) => (s < 60 ? secsText(s) : Math.floor(s / 60) + " min" + (s % 60 ? " " + (s % 60) + " sec" : ""));
+    $("fSum").textContent =
+      (t ? "" : `Each rep takes ${say(each)}. `) +
+      `One set takes ${say(set)}. With rest, the whole exercise takes about ${say(v("fSets") * (set + v("fRest")))}.`;
+  }
+  $("editor").addEventListener("input", (v) => {
+    dirty = true;
+    if (v.target.id !== "fName") typed = true;
+    total();
+  });
+  $("editor").addEventListener("invalid", (v) => $("fMore").contains(v.target) && ($("fMore").open = true), true);
+  $("fDays").onclick = (v) => {
+    const k = v.target.closest("[data-k]")?.dataset.k;
+    if (!k) return;
+    fd = flipDay(fd, k);
+    dirty = true;
+    dayChips("fDays", fd);
+    $("fDays").querySelector(`[data-k="${k}"]`).focus();
+  };
+  /* a new exercise with a name the app knows fills in the rest by itself */
+  $("fName").onchange = () => {
+    const name = $("fName").value.trim();
+    if (sub !== "new" || typed || !name) return;
+    const e = tplOf(name);
+    for (const k in F) if (k !== "name") $(F[k]).value = e[k];
+    kind();
+  };
+  $("fFirst").onchange = kind;
+  $("add").onclick = () => go("plan/add");
+  $("cancel").onclick = $("back").onclick = () => go(kept ? "plan/add" : "plan");
+  function put(...es) {
+    for (const e of es) {
+      own[e.id] = e;
+      pend.add(e.id);
+    }
+    save();
+    flush();
+    list();
+    draw();
+  }
+  $("editor").onsubmit = (v) => {
+    v.preventDefault();
+    const more = v.submitter === $("again");
+    if (inSet()) return tell1("End this set before changing the plan.");
+    const old = every().find((x) => x.id === sub),
+      e = {
+        v: old ? "Lift" : tplOf($("fName").value).v,
+        ...old,
+        d: fd,
+        id: old ? old.id : "x" + Date.now().toString(36),
+        n: old ? old.n : Date.now(),
+      };
+    for (const k in F)
+      e[k] = ["name", "first", "g"].includes(k) ? $(F[k]).value.trim() : Math.round(+$(F[k]).value);
+    if (!e.name) return;
+    if (timed(e)) e.reps = 1;
+    if (e.first === "one" && !e.up) e.up = 1;
+    if (timed(e) && !e.hold) e.hold = 30;
+    dirty = false;
+    if (!visDays(e).includes(String(pd))) pd = +visDays(e)[0];
+    if (!timed(e) && $("fKg").value !== String(wt[e.id] ? round1(shown(wt[e.id])) : "")) {
+      if (+$("fKg").value > 0) wt[e.id] = toKg(+$("fKg").value);
+      else delete wt[e.id];
+    }
+    put(e);
+    if (more) {
+      openForm();
+      scrollTo(0, 0);
+      $("fName").focus();
+    } else go(kept?.m.size ? "plan/add" : "plan");
+    tell1(old ? "Saved." : e.name + " added to your plan.");
+  };
+  /* ---------- FINDING AND READING EXERCISES ----------
+     tplOf(name) gives a ready exercise for a name; readLine("bench press 4x10 60kg") also reads the numbers. */
+  const USUAL = { "Warm-up": [1, 10, 10], Cardio: [1, 1, 60], Abs: [3, 10, 30], Back: [3, 10, 60], Biceps: [3, 10, 60], Legs: [3, 12, 60], Shoulders: [3, 12, 60], Chest: [3, 12, 60], Triceps: [3, 12, 60], Forearms: [3, 12, 45] },
+    SHORT = { db: "dumbbell", dbs: "dumbbell", bb: "barbell", kb: "kettlebell", ohp: "overhead press", tricep: "triceps", bicep: "biceps", mc: "machine" },
+    wordsOf = (t) =>
+      String(t)
+        .toLowerCase()
+        .normalize("NFKD")
+        .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
+        .trim()
+        .split(" ")
+        .flatMap((w) => (SHORT[w] || w).split(" ")),
+    one1 = (w) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w),
+    /* "Push-ups", "push up" and "pushup" are the same name */
+    nameKey = (t) => one1(wordsOf(t).map(one1).join(""));
+  function template(name, g, first, v, hold) {
+    const [sets, reps, rest] = USUAL[g],
+      t = first === "still" || first === "go";
+    return { name, g, first, v: v || "Lift", sets, reps: t ? 1 : reps, rest, down: t || first === "one" ? 0 : 2, hold: t ? hold || 30 : first === "one" ? 0 : 1, up: t ? 0 : first === "one" ? 2 : 1 };
+  }
+  const FIELDS = ["name", "g", "first", "v", "sets", "reps", "rest", "down", "hold", "up"],
+    pickOf = (e) => Object.fromEntries(FIELDS.map((k) => [k, e[k]])),
+    LIB = [...base.filter((e) => !GymLib.own.includes(e.name) && !GymLib.list.some((x) => x.name === e.name)).map((e) => ({ ...pickOf(e), also: (GymLib.more[e.name] || "").split(", ").filter(Boolean) })), ...GymLib.list.map((x) => ({ ...template(x.name, x.g, x.first, x.v, x.hold), also: x.also }))],
+    byKey = new Map();
+  for (const x of LIB) byKey.set(nameKey(x.name), x);
+  for (const x of LIB) for (const a of x.also) if (!byKey.has(nameKey(a))) byKey.set(nameKey(a), x);
+  /* the person's own exercises are found too */
+  const ownList = () => every().filter((e, i, l) => !byKey.has(nameKey(e.name)) && l.findIndex((x) => nameKey(x.name) === nameKey(e.name)) === i).map((e) => ({ ...pickOf(e), also: [] })),
+    lookup = (name) => byKey.get(nameKey(name)) || ownList().find((e) => nameKey(e.name) === nameKey(name));
+  /* a name nobody knows: guess the muscle group and the kind of movement from its words */
+  const GUESS = [
+    [/plank|\bhold\b|\bhang/, "Abs", "still"],
+    [/\bwalk|\brun|\bjog|cycl|\bbike|treadmill|cardio|stairs|swim/, "Cardio", "go"],
+    [/stretch|warm|mobility/, "Warm-up", "one"],
+    [/leg curl|hamstring/, "Legs", "up", "Curl"],
+    [/wrist|forearm|grip/, "Forearms", "up", "Curl"],
+    [/curl|bicep/, "Biceps", "up", "Curl"],
+    [/squat|lunge/, "Legs", "down", "Push up"],
+    [/crunch|sit.?up|\babs?\b|twist|\bcore\b/, "Abs", "up", "Crunch"],
+    [/tricep|push.?down|skull/, "Triceps", "up", "Extend"],
+    [/\bdips?\b/, "Triceps", "down", "Push up"],
+    [/bench|chest|\bpec|push.?up/, "Chest", "down", "Press"],
+    [/\bfl(y|ye|ie)s?\b|crossover/, "Chest", "up", "Squeeze"],
+    [/\blegs?\b|calf|calves|glute|\bhip|thigh|deadlift|step.?up/, "Legs", "up", "Lift"],
+    [/shoulder|lateral|overhead|delt|press/, "Shoulders", "up", "Press"],
+    [/shrug|raise/, "Shoulders", "up", "Lift"],
+    [/\brow|pull|\blats?\b|\bback\b/, "Back", "up", "Pull"],
+  ];
+  function tplOf(name, g) {
+    const x = lookup(name);
+    /* an exercise under the heading it has in the starting plan stays there: a push-up can be a warm-up */
+    const own0 = g && base.find((e) => e.g === g && nameKey(e.name) === nameKey(name));
+    if (own0) return pickOf(own0);
+    if (x) return pickOf(x);
+    const t = wordsOf(name).join(" "),
+      [, g1, first, v] = GUESS.find((r) => r[0].test(t)) || [0, dayGroups()[0] || "Back", "up", "Lift"];
+    return template(String(name).slice(0, 40), g || g1, first, v, first === "go" ? 600 : 30);
+  }
+  /* muscle groups named in the day's name, such as "Legs + shoulders" */
+  const dayGroups = () => G.filter((g) => nameKey(dayName(pd)).includes(nameKey(g)));
+
+  /* ---------- HOW TO DO AN EXERCISE ----------
+     The ? buttons open a moving example (moves.js). A running set waits until it is closed. */
+  const ASK = (e) => `<button class="ask" data-eg="${esc(e.id)}" aria-label="How to do ${esc(e.name)}"><i>?</i></button>`,
+    still = matchMedia("(prefers-reduced-motion: reduce)"),
+    /* the example for an exercise: chosen by the person, or found by its name */
+    egOf = (e) => [egs[nameKey(e.name)], e.name, byKey.get(nameKey(e.name))?.name].find((n) => n && GymMoves.get(n)) || "";
+  /* the small picture of an exercise: from its example, or the usual one for its muscle group */
+  function picOf(name, g) {
+    const n = egOf({ name });
+    return n ? GymMoves.thumb(n) : GymArt.of(name, g);
+  }
+  let egE = null,
+    egT = 0,
+    egBack = null;
+  function askEg(e) {
+    if (!e || $("egd").open) return;
+    egE = e;
+    egBack = null;
+    const p = run && run.q[run.i];
+    /* a rest may run on, unless the voice would start the next set by itself */
+    if (p && !run.paused && p.k !== "tap" && (run.ear || p.k !== "rest")) {
+      if (run.ear) au.pause();
+      else {
+        run.left = run.end - now();
+        run.paused = true;
+      }
+      draw();
+      egBack = () => run?.paused && press();
+    }
+    $("egWait").hidden = !egBack;
+    showEg(egOf(e));
+    $("egd").showModal();
+    $("egd").scrollTop = 0;
+  }
+  function showEg(n) {
+    cancelAnimationFrame(egT);
+    $("egT").textContent = egE.name;
+    $("egShow").hidden = !n;
+    $("egPick").hidden = !!n;
+    if (!n) return pickEg();
+    const mv = GymMoves.get(n),
+      same = nameKey(n) === nameKey(egE.name);
+    $("egAs").hidden = same;
+    $("egAsT").textContent = "Example shown: " + n;
+    $("egFeel").textContent = mv.feel;
+    $("egSteps").innerHTML = mv.steps.map((s) => `<li>${esc(s)}</li>`).join("");
+    const box = $("egFig"),
+      svg = (t) => `<svg class="move" viewBox="0 0 200 165" aria-hidden="true">${GymMoves.frame(n, t).svg}</svg>`,
+      li = [...$("egSteps").children];
+    box.setAttribute("aria-label", "Example of " + n);
+    if (still.matches) {
+      box.className = "both";
+      box.innerHTML = GymMoves.ends(n).map(svg).join("");
+      return;
+    }
+    box.className = "";
+    box.innerHTML = svg(0);
+    let from = 0,
+      was = -2;
+    const next = (t) => {
+      from ||= t;
+      const f = GymMoves.frame(n, (t - from) / 1000);
+      box.firstChild.innerHTML = f.svg;
+      if (f.step !== was) {
+        was = f.step;
+        li.forEach((x, i) => x.classList.toggle("on", i === was));
+      }
+      egT = requestAnimationFrame(next);
+    };
+    egT = requestAnimationFrame(next);
+  }
+  /* no example has this name: the person picks the one that looks like it, once */
+  function pickEg() {
+    const words = new Set(wordsOf(egE.name).map(one1)),
+      hits = (x) => wordsOf(x.name).filter((w) => w.length > 2 && words.has(one1(w))).length,
+      near = LIB.filter(hits).sort((a, b) => hits(b) - hits(a) || (b.g === egE.g) - (a.g === egE.g)),
+      few = (near.length ? near : LIB.filter((x) => x.g === egE.g)).slice(0, 4);
+    $("egNear").innerHTML = few.map((x) => `<li><button class="pick chev" data-n="${esc(x.name)}">${tile(x)}<span><b>${esc(x.name)}</b>${x.g}</span></button></li>`).join("");
+    $("egAll").innerHTML =
+      '<option value="">Choose from all examples</option>' +
+      G.map((g) => `<optgroup label="${g}">${LIB.filter((x) => x.g === g).map((x) => `<option>${esc(x.name)}</option>`).join("")}</optgroup>`).join("");
+  }
+  const takeEg = (n) => {
+    if (!GymMoves.get(n)) return;
+    egs[nameKey(egE.name)] = n;
+    save();
+    list();
+    draw();
+    if (page === "plan" && sub === "add") drawFound();
+    showEg(n);
+    $("egd").scrollTop = 0;
+    $("egOk").focus();
+  };
+  $("egNear").onclick = (v) => {
+    const b = v.target.closest("[data-n]");
+    if (b) takeEg(b.dataset.n);
+  };
+  $("egAll").onchange = () => takeEg($("egAll").value);
+  $("egOther").onclick = () => {
+    showEg("");
+    $("egNear").querySelector("button")?.focus();
+  };
+  const endEg = () => {
+    const f = egBack;
+    egBack = null;
+    cancelAnimationFrame(egT);
+    f?.();
+  };
+  $("egd").onclose = endEg;
+  $("egOk").onclick = $("egX").onclick = () => $("egd").close();
+  $("egd").onclick = (v) => {
+    const r = $("egd").getBoundingClientRect();
+    if (v.target === $("egd") && (v.clientX < r.left || v.clientX > r.right || v.clientY < r.top || v.clientY > r.bottom)) $("egd").close();
+  };
+  /* the phone's Back button: route() calls this first, so the set runs again before it asks about leaving */
+  function closeEg() {
+    if (!$("egd").open) return;
+    endEg();
+    $("egd").close();
+  }
+  $("eg").onclick = () => askEg(ex());
+  $("card").onclick = (v) => v.target.closest("[data-eg]") && askEg(ex());
+
+  const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v))),
+    DUR = "(\\d+):(\\d\\d)|(\\d+(?:[.,]\\d+)?)\\s*(?:minutes|minute|mins|min|m)\\b\\.?(?:\\s*(\\d+)\\s*(?:seconds|second|secs|sec|s)\\b)?|(\\d+)\\s*(?:seconds|second|secs|sec|s\\b|[\"″])",
+    durOf = (m, i) => (m[i] ? +m[i] * 60 + +m[i + 1] : m[i + 2] ? +m[i + 2].replace(",", ".") * 60 + (+m[i + 3] || 0) : +m[i + 4]),
+    RE = {
+      rest: new RegExp(`(?:\\brest(?:ing)?\\b\\s*(?:for|of|[:=-])?\\s*(?:${DUR}|(\\d+)))|(?:(?:${DUR})\\s*rest\\b)`, "i"),
+      kg: /@?\s*(\d+(?:[.,]\d+)?)\s*(kgs?|kilos?|lbs?|pounds?)\b/i,
+      timed: new RegExp(`(\\d+)\\s*(?:sets?\\s*(?:of|x|×|\\*)?|x|×|\\*)\\s*(?:${DUR})`, "i"),
+      reps: /(\d+)\s*(?:sets?\s*(?:of|x|×|\*|,)?|x|×|\*)\s*(\d+)(?:\s*[-–/]\s*(\d+))?\s*(?:reps?\b|times\b)?/i,
+      dur: new RegExp(DUR, "i"),
+      sets: /(\d+)\s*sets?\b/i,
+      only: /(\d+)\s*reps?\b/i,
+    };
+  /* gives { name, over } where over holds only the numbers that were written */
+  function readLine(text) {
+    let t = " " + text.replace(/[\u00a0\t]/g, " ") + " ",
+      m;
+    const over = {},
+      take = (re) => {
+        m = t.match(re);
+        if (m) t = t.slice(0, m.index) + " , " + t.slice(m.index + m[0].length);
+        return m;
+      };
+    if (take(RE.rest)) over.rest = clampN(m[6] !== undefined ? +m[6] : m[1] || m[3] || m[5] ? durOf(m, 1) : durOf(m, 7), 0, 900);
+    if (take(RE.kg)) over.w = Math.min(500, +m[1].replace(",", ".") * (/^(lb|p)/i.test(m[2]) ? LB : 1));
+    if (take(RE.timed)) {
+      over.sets = clampN(+m[1], 1, 20);
+      over.hold = clampN(durOf(m, 2), 1, 7200);
+    } else if (take(RE.reps)) {
+      over.sets = clampN(+m[1], 1, 20);
+      over.reps = clampN(Math.max(+m[2], +m[3] || 0), 1, 100);
+    } else {
+      if (take(RE.sets)) over.sets = clampN(+m[1], 1, 20);
+      if (take(RE.only)) over.reps = clampN(+m[1], 1, 100);
+      else if (take(RE.dur)) over.hold = clampN(durOf(m, 1), 1, 7200);
+    }
+    m = t.match(/(\d+)\s*[x×*]\s*(?:failure|max|amrap)\b/i);
+    if (m) {
+      over.sets = clampN(+m[1], 1, 20);
+      t = t.replace(m[0], " , ");
+    }
+    const name = t
+      .replace(/\b(?:each|per)\s+(?:leg|side|arm|hand)s?\b/i, " , ")
+      .replace(/\(\s*[,\s]*\)/g, " ")
+      .replace(/\s+/g, " ")
+      .replace(/^[\s,:;@|•·*–—-]+|[\s,:;@|•·*(–—-]+$/g, "")
+      .replace(/\s*,(\s*,)+\s*/g, ", ")
+      .slice(0, 40)
+      .trim();
+    return { name, over };
+  }
+  /* a ready exercise with the written numbers, or with a goal (sets, reps and rest for every lift) */
+  function withNumbers(tpl, over = {}, goal) {
+    const e = { ...tpl };
+    if (goal && !timed(e) && !/Warm-up|Cardio/.test(e.g)) Object.assign(e, goal);
+    if (over.hold && !over.reps && !timed(e)) Object.assign(e, { first: "still", reps: 1, down: 0, up: 0 });
+    if (over.reps && timed(e)) Object.assign(e, { first: "one", down: 0, hold: 0, up: 2 });
+    for (const k of ["sets", "reps", "rest", "hold"]) if (over[k] !== undefined && (k !== "hold" || timed(e))) e[k] = over[k];
+    return e;
+  }
+  const WEEK = /^(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b\s*[:.,–—-]*\s*(.*)$/i,
+    HEADS = { core: "Abs", arm: "Biceps", leg: "Legs", glute: "Legs", warmup: "Warm-up", conditioning: "Cardio", tricep: "Triceps", bicep: "Biceps", stretching: "Warm-up" };
+  /* a whole plan as text: day lines, muscle groups and exercises, in any mix */
+  function readPlan(text) {
+    const days = {},
+      skipped = [];
+    let k = "",
+      g = "",
+      last = 0,
+      week = "" /* a weekday that has no exercise yet: rest days do not count */;
+    const start = (n, name) => {
+      k = String(n);
+      g = "";
+      last = n;
+      week = "";
+      days[k] ??= { name: "", l: [] };
+      if (name) days[k].name = name.slice(0, 30);
+    };
+    for (const raw of text.slice(0, 40000).split(/\r?\n/)) {
+      const bullet = /^\s*([-*•·–—]|\d+[.)])\s+/.test(raw),
+        line = raw.replace(/\*+/g, (s, at) => (/\d\s*$/.test(raw.slice(0, at)) && /^\s*\d/.test(raw.slice(at + s.length)) ? s : "")).replace(/^\s*([-•·–—]+|\d+[.)])\s+/, "").replace(/_/g, " ").trim();
+      if (!/[\p{L}]/u.test(line)) continue;
+      let m = line.match(/^(?:day|workout|session)\s*(\d+)\b\s*[:.,–—()-]*\s*(.*?)\)?$/i);
+      if (m) {
+        if (+m[1] < 1 || +m[1] > 7) {
+          k = "x";
+          skipped.push(line);
+        } else start(+m[1], m[2]);
+        continue;
+      }
+      m = !bullet && line.match(WEEK);
+      if (m && !/\d\s*[x×*]\s*\d/i.test(line)) {
+        week = m[6] || line.match(/^\w+/)[0];
+        g = "";
+        continue;
+      }
+      if (k === "x" && !week) {
+        skipped.push(line);
+        continue;
+      }
+      const hk = nameKey(line),
+        head = G.find((x) => nameKey(x) === hk) || HEADS[hk];
+      if (head && !bullet) {
+        g = G.includes(head) && nameKey(head) === hk ? head : "";
+        continue;
+      }
+      const { name, over } = readLine(line);
+      if (!name || (!Object.keys(over).length && !lookup(name))) {
+        skipped.push(line);
+        continue;
+      }
+      if (week) {
+        if (last > 6) {
+          skipped.push(line);
+          continue;
+        }
+        const was = g;
+        start(last + 1, week);
+        g = was;
+      }
+      const at = k || "?";
+      days[at] ??= { name: "", l: [] };
+      days[at].l.push({ name, over, g });
+    }
+    for (const d in days) if (!days[d].l.length) delete days[d];
+    return { days, skipped };
+  }
+
+  /* ---------- PUTTING EXERCISES IN THE PLAN ----------
+     items = [{ name, d: days, e: exercise, over, w }]. The same exercise on more days becomes one entry, so its history stays together.
+     clear = days that are emptied first. Returns how many were added; Undo puts everything back. */
+  const sameWork = (a, b) => a.first === b.first && a.sets === b.sets && a.rest === b.rest && (timed(a) ? a.hold === b.hold : a.reps === b.reps),
+    joinDays = (a, b) => (a === "0" || b === "0" ? "0" : [...new Set(a + b)].sort().join("")),
+    without = (e, ks) => {
+      const d = [...(e.d === "0" ? dayKeys().join("") : e.d)].filter((k) => !ks.includes(k)).join("");
+      return d ? { ...e, d } : { ...e, gone: true };
+    };
+  function addItems(items, clear = [], change) {
+    if (inSet()) return void tell1("End this set before changing the plan.");
+    const was = { ownNames: { ...ownNames }, nd, dn, pd, cur, wt: { ...wt } },
+      all1 = {},
+      now1 = {};
+    change?.();
+    for (const e of base) all1[e.id] = e;
+    for (const i in own) if (!old0.includes(i)) all1[i] = { g: "Warm-up", d: "0", v: "Lift", ...own[i] };
+    const get = (id) => now1[id] || all1[id],
+      list1 = () => [...new Set([...Object.keys(all1), ...Object.keys(now1)])].map(get),
+      on = (e, ks) => visDays(e).some((k) => ks.includes(k));
+    for (const e of list1()) if (!e.gone && clear.length && on(e, clear)) now1[e.id] = without(e, clear);
+    const mine = new Set(); /* entries made just now: two lines for one exercise on one day stay two */
+    let n = 0,
+      t = Date.now();
+    for (const it of items) {
+      const ks = it.d === "0" ? dayKeys() : [...it.d],
+        key = nameKey(it.e.name),
+        same = list1().filter((e) => nameKey(e.name) === key),
+        live = same.filter((e) => !e.gone && !mine.has(e.id)),
+        fixed = !it.usual;
+      let e = same.find((x) => !x.gone && (fixed || !mine.has(x.id)) && (!fixed || sameWork(x, it.e)));
+      if (e) {
+        if (ks.every((k) => visDays(e).includes(k)) && !it.w) continue;
+        now1[e.id] = { ...e, d: joinDays(e.d, it.d) };
+      } else {
+        /* the old numbers leave these days; if nothing is left of the old entry, it is changed instead of doubled */
+        for (const x of live) if (on(x, ks)) now1[x.id] = without(x, ks);
+        const free = same.map((x) => get(x.id)).find((x) => x.gone && !mine.has(x.id));
+        e = { ...free, ...it.e, d: it.d, id: free ? free.id : "x" + t.toString(36), n: free && !clear.length ? free.n : t };
+        delete e.gone;
+        now1[e.id] = e;
+      }
+      if (clear.length) now1[e.id] = { ...now1[e.id], n: t };
+      mine.add(e.id);
+      if (it.w) wt[e.id] = it.w;
+      t++;
+      n++;
+    }
+    const ch = Object.values(now1);
+    if (!ch.length) {
+      save();
+      list();
+      return 0;
+    }
+    put(...ch);
+    endEmpty();
+    offerUndo(n ? `${count1(n, "exercise")} added.` : "Plan changed.", () => {
+      ({ ownNames, nd, dn, pd, cur, wt } = was);
+      put(...ch.map((e) => all1[e.id] || { ...e, gone: true }));
+    });
+    return n;
+  }
+
+  /* ---------- ADD EXERCISES PAGE ----------
+     #plan/add: tap exercises, then Add. #plan/paste: a whole plan as text. Sets, reps and days wait in a pop-up. */
+  const GOALS = [
+      ["", "Usual", null],
+      ["s", "Strength 5 × 5", { sets: 5, reps: 5, rest: 120 }],
+      ["m", "Muscle 4 × 10", { sets: 4, reps: 10, rest: 60 }],
+      ["e", "Endurance 3 × 15", { sets: 3, reps: 15, rest: 30 }],
+    ],
+    SHOW = ["Chest", "Back", "Shoulders", "Legs", "Biceps", "Triceps", "Abs", "Forearms", "Cardio", "Warm-up"],
+    mouse = () => matchMedia("(hover: hover) and (pointer: fine)").matches;
+  let aGroup = "",
+    aGoal = "",
+    aDays = "1",
+    aHits = [],
+    newName = "",
+    pasted = "",
+    chosen = new Map() /* name key: { name, over } */;
+  const dayWords = (d) => {
+      if (d === "0") return "every day";
+      const l = [...d].filter((k) => +k <= nd);
+      return l.length > 2 ? l.length + " days" : l.map((k) => "Day " + k).join(" and ");
+    },
+    goalNow = () => GOALS.find((x) => x[0] === aGoal)[2],
+    chosenEx = (c) => withNumbers(tplOf(c.name), c.over, goalNow()),
+    numbers = (e) => `${e.sets} × ${work(e)}`,
+    /* muscles this day already trains come first */
+    showOrder = () => [...new Set([...dayGroups(), ...SHOW])];
+  function openAdd() {
+    chosen = new Map();
+    aDays = String(pd);
+    aGroup = aGoal = $("aq").value = "";
+    if (kept) {
+      chosen = kept.m;
+      aDays = kept.d;
+      aGoal = kept.goal;
+      kept = null;
+    }
+    $("aText").value = pasted;
+    pasted = "";
+    drawAdd();
+    $("planEdit").scrollTop = $("aGroups").scrollLeft = 0;
+    if (mouse()) setTimeout(() => sub === "add" && $("aq").focus({ preventScroll: true }));
+  }
+  function drawAdd() {
+    const list1 = sub === "add";
+    $("aFind").hidden = $("aPick").hidden = !list1;
+    $("aPaste").hidden = list1;
+    $("adT").textContent = list1 ? "Add to " + dayWords(aDays) : "Paste a plan";
+    $("aGroups").innerHTML = ["", ...showOrder()].map((g) => `<button data-g="${g}" aria-pressed="${g === aGroup}">${g || "All"}</button>`).join("");
+    if (list1) drawFound();
+    else {
+      dayChips("aDays", aDays);
+      drawPaste();
+    }
+  }
+  function drawFound() {
+    const { name, over } = readLine($("aq").value),
+      q = wordsOf(name).filter(Boolean),
+      key = nameKey(name),
+      here = aDays === "0" ? dayKeys() : [...aDays],
+      inPlan = new Set(every().filter((e) => here.every((k) => visDays(e).includes(k))).map((e) => nameKey(e.name))),
+      mine = ownList(),
+      pool = [...LIB, ...mine];
+    for (const c of chosen.values()) if (!pool.some((x) => nameKey(x.name) === nameKey(c.name))) {
+      const x = { ...tplOf(c.name), also: [] };
+      mine.unshift(x);
+      pool.unshift(x);
+    }
+    const rank = (x) => {
+      const n = x.name.toLowerCase(),
+        k = nameKey(x.name);
+      if (k === key) return 0;
+      if (x.also.some((a) => nameKey(a) === key)) return 1;
+      if (k.startsWith(key)) return 2;
+      const all1 = wordsOf([n, x.g, ...x.also].join(" "));
+      return q.every((w) => all1.some((y) => y.startsWith(one1(w)))) ? 3 + n.length / 100 : q.every((w) => all1.join(" ").includes(w)) ? 5 : 9;
+    };
+    aHits = q.length ? pool.map((x) => [rank(x), x]).filter((x) => x[0] < 9).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, 30) : pool;
+    const exact = key && aHits.some((x) => rank(x) < 2),
+      row = (x) => {
+        const k = nameKey(x.name),
+          c = chosen.get(k),
+          written = q.length && Object.keys(over).length,
+          small = c ? numbers(chosenEx(c)) + (c.over.w ? ", " + fmtW(c.over.w) : "") : written ? numbers(withNumbers(x, over, goalNow())) : inPlan.has(k) ? "Already in your plan" : q.length ? x.g : GymMoves.get(egOf(x))?.feel || x.g;
+        return `<li class="${c ? "sel" : ""}"><button class="pick" data-n="${esc(x.name)}" aria-pressed="${!!c}">${tile(x)}<span><b>${esc(x.name)}</b>${small}</span><i class="mk" aria-hidden="true"></i></button><button class="ask" data-how="${esc(x.name)}" aria-label="How to do ${esc(x.name)}"><i>?</i></button></li>`;
+      },
+      make = key && !exact ? `<li><button class="pick" data-n="${esc(name)}" data-new>${tile(tplOf(name))}<span><b>Create “${esc(name)}”</b>${tplOf(name).g}, ${numbers(withNumbers(tplOf(name), over, goalNow()))}</span><i class="mk" aria-hidden="true"></i></button></li>` : "";
+    $("aGroups").hidden = q.length > 0;
+    $("aOwn").hidden = !make;
+    $("aList").innerHTML = q.length
+      ? `<li class="grp"><ul>${aHits.map(row).join("")}${make}</ul></li>`
+      : `<li class="grp"><ul><li><button id="aMake" class="pick chev"><span class="pic"><i class="mk"></i></span><span><b>Create your own exercise</b>Any name, your own sets and reps</span></button></li></ul></li>` +
+        [["Your own exercises", mine.filter((x) => !aGroup || x.g === aGroup)], ...(aGroup ? [aGroup] : showOrder()).map((g) => [g, aHits.filter((x) => x.g === g && !mine.includes(x))])]
+          .map(([t, l]) => (l.length ? `<li class="grp"><div class="g"><h3>${t}</h3></div><ul>${l.map(row).join("")}</ul></li>` : ""))
+          .join("");
+    drawCount();
+  }
+  function drawCount() {
+    const n = sub === "add" ? chosen.size : 0;
+    $("aBar").hidden = !n;
+    $("aGo").textContent = "Add " + n;
+    $("aGo").setAttribute("aria-label", "Add " + count1(n, "exercise"));
+    $("aSay").textContent = n ? n + " chosen" : "";
+    dirty = n > 0 || (sub === "paste" && !!$("aText").value.trim());
+  }
+  function choose(name, over, force) {
+    const x = lookup(name),
+      k = nameKey(x?.name || name);
+    if (chosen.has(k) && !force) chosen.delete(k);
+    else chosen.set(k, { name: x?.name || name, over });
+  }
+  $("aList").onclick = (v) => {
+    const how = v.target.closest("[data-how]")?.dataset.how;
+    if (how) return askEg(tplOf(how));
+    if (v.target.closest("#aMake")) return makeOwn("");
+    const b = v.target.closest("[data-n]");
+    if (!b) return;
+    const typed1 = $("aq").value.trim(),
+      keep = b.dataset.n;
+    choose(keep, typed1 ? readLine(typed1).over : {});
+    if (typed1) {
+      $("aq").value = "";
+      if (mouse()) $("aq").focus();
+    }
+    drawFound();
+    if (!typed1) [...$("aList").querySelectorAll("[data-n]")].find((y) => y.dataset.n === keep)?.focus({ preventScroll: true });
+  };
+  const toTop = () => {
+    $("planEdit").scrollTop = 0;
+    if (!wide.matches) scrollTo(0, 0);
+  };
+  $("aq").oninput = () => {
+    drawFound();
+    toTop();
+  };
+  $("aq").onkeydown = (v) => {
+    if (v.key !== "Enter" || v.isComposing) return;
+    v.preventDefault();
+    const { name, over } = readLine($("aq").value);
+    if (!name) return;
+    choose(aHits[0]?.name || name, over, true);
+    $("aq").value = "";
+    drawFound();
+  };
+  /* several lines pasted into the search box are a whole plan */
+  $("aq").onpaste = (v) => {
+    const t = v.clipboardData?.getData("text") || "";
+    if (t.trim().split("\n").length < 2) return;
+    v.preventDefault();
+    pasted = t;
+    go("plan/paste");
+  };
+  $("aGroups").onclick = (v) => {
+    const b = v.target.closest("[data-g]");
+    if (!b) return;
+    aGroup = b.dataset.g;
+    for (const x of $("aGroups").children) x.setAttribute("aria-pressed", x === b);
+    drawFound();
+    toTop();
+  };
+  /* a mouse wheel moves the row of muscles sideways */
+  $("aGroups").addEventListener(
+    "wheel",
+    (v) => {
+      const r = $("aGroups");
+      if (r.scrollWidth <= r.clientWidth || Math.abs(v.deltaY) < Math.abs(v.deltaX)) return;
+      v.preventDefault();
+      r.scrollLeft += v.deltaY;
+    },
+    { passive: false },
+  );
+  $("aGo").onclick = () => {
+    const l = [...chosen.values()].map((c) => ({ e: chosenEx(c), d: aDays, w: c.over.w, usual: !aGoal && !Object.keys(c.over).some((k) => k !== "w") }));
+    const n = addItems(l);
+    if (n === undefined) return;
+    dirty = false;
+    go("plan");
+    if (!n) tell1("These are already in your plan.");
+  };
+  $("aX").onclick = () => go("plan");
+  /* the full form; what is already chosen is still there afterwards */
+  function makeOwn(name) {
+    newName = name;
+    kept = { m: chosen, d: aDays, goal: aGoal };
+    dirty = false;
+    go("plan/new");
+  }
+  $("aOwn").onclick = () => makeOwn(readLine($("aq").value).name);
+
+  /* sets, reps and days for the chosen exercises */
+  function drawSets() {
+    $("sGoals").innerHTML = GOALS.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === aGoal && ![...chosen.values()].some((c) => c.over.sets || c.over.reps)}">${t}</button>`).join("");
+    const step = (k, f, label, n, name) =>
+      `<div class="one"><span>${label}</span><div class="step"><button class="line" data-k="${esc(k)}" data-f="${f}" data-by="-1" aria-label="${esc(name)}: less ${label.toLowerCase()}">−</button><b>${n}</b><button class="line" data-k="${esc(k)}" data-f="${f}" data-by="1" aria-label="${esc(name)}: more ${label.toLowerCase()}">+</button></div></div>`;
+    $("sList").innerHTML = [...chosen]
+      .map(([k, c]) => {
+        const e = chosenEx(c);
+        return `<li><b>${esc(e.name)}</b><div class="pair">${step(k, "sets", "Sets", e.sets, e.name)}${timed(e) ? step(k, "hold", "Time", e.hold < 60 ? e.hold + "s" : mmss(e.hold), e.name) : step(k, "reps", "Reps", e.reps, e.name)}</div></li>`;
+      })
+      .join("");
+    dayChips("sDays", aDays);
+  }
+  $("aSet").onclick = () => {
+    drawSets();
+    $("setd").showModal();
+    $("setd").scrollTop = 0;
+  };
+  $("setd").addEventListener("close", () => sub === "add" && drawAdd());
+  $("sOk").onclick = () => $("setd").close();
+  $("setd").onclick = (v) => {
+    const b = v.target.closest("[data-k]");
+    if (!b) return;
+    const k = b.dataset.k,
+      box = b.parentNode.id;
+    if (box === "sGoals") {
+      aGoal = k;
+      for (const c of chosen.values()) for (const f of ["sets", "reps", "rest"]) delete c.over[f];
+    } else if (box === "sDays") aDays = flipDay(aDays, k);
+    else {
+      const c = chosen.get(k),
+        e = chosenEx(c),
+        f = b.dataset.f,
+        by = +b.dataset.by * (f !== "hold" ? 1 : e.hold + +b.dataset.by >= 120 ? 60 : 5);
+      c.over = { ...c.over, [f]: clampN(e[f] + by, 1, { sets: 20, reps: 100, hold: 7200 }[f]) };
+    }
+    drawSets();
+    [...$("setd").querySelectorAll("[data-k]")].find((x) => x.dataset.k === k && x.dataset.f === b.dataset.f && x.dataset.by === b.dataset.by && (b.dataset.f || x.parentNode.id === box))?.focus({ preventScroll: true });
+  };
+  $("aDays").onclick = (v) => {
+    const k = v.target.closest("[data-k]")?.dataset.k;
+    if (!k) return;
+    aDays = flipDay(aDays, k);
+    drawAdd();
+    $("aDays").querySelector(`[data-k="${k}"]`).focus();
+  };
+
+  /* paste a list */
+  let read1 = null;
+  function drawPaste() {
+    const t = $("aText").value;
+    read1 = readPlan(t);
+    const ks = Object.keys(read1.days),
+      n = ks.reduce((a, k) => a + read1.days[k].l.length, 0),
+      withDays = ks.some((k) => k !== "?");
+    $("aWhere").hidden = !n || withDays;
+    $("aRead").innerHTML = !t.trim()
+      ? ""
+      : ks
+          .map((k) => {
+            const d = read1.days[k];
+            return `<h3>${k === "?" ? `For ${dayWords(aDays)}` : `Day ${k}${d.name ? ": " + esc(d.name) : ""}`}</h3><ul class="plain">${d.l.map((x) => ((e) => `<li><b>${esc(e.name)}</b><span>${numbers(e)}${x.over.w && !timed(e) ? ", " + fmtW(x.over.w) : ""}, ${e.g}</span></li>`)(withNumbers(tplOf(x.name, x.g), x.over))).join("")}</ul>`;
+          })
+          .join("") + (read1.skipped.length ? `<p class="tip"><b>Not added, no exercise found:</b> ${esc(read1.skipped.slice(0, 6).join("; "))}${read1.skipped.length > 6 ? ` and ${read1.skipped.length - 6} more` : ""}</p>` : "");
+    $("aPut").disabled = $("aSwap").disabled = !n;
+    $("aPut").textContent = n ? `Add ${count1(n, "exercise")}` : "Add";
+    $("aSwap").textContent = withDays && ks.length > 1 ? "Replace these days" : "Replace this day";
+    drawCount();
+  }
+  $("aText").oninput = drawPaste;
+  function usePaste(swap) {
+    const ks = Object.keys(read1.days),
+      top = Math.max(nd, ...ks.map((k) => +k || 0)),
+      m = new Map(),
+      where = (k) => (k === "?" ? aDays : k);
+    for (const k of ks)
+      for (const x of read1.days[k].l) {
+        const e = withNumbers(tplOf(x.name, x.g), x.over),
+          id = JSON.stringify([nameKey(e.name), e.sets, e.reps, e.hold, e.rest, e.g]),
+          o = m.get(id);
+        if (o) {
+          o.d = joinDays(o.d, where(k));
+          o.w ||= x.over.w;
+        } else m.set(id, { e, d: where(k), w: timed(e) ? 0 : x.over.w, usual: !Object.keys(x.over).some((y) => y !== "w") });
+      }
+    const target = [...new Set(ks.flatMap((k) => (where(k) === "0" ? dayKeys() : [...where(k)])))],
+      n = addItems([...m.values()], swap ? target : [], () => {
+        nd = top;
+        for (const k of ks) if (k !== "?" && read1.days[k].name && (swap || +k > was1)) ownNames[k] = read1.days[k].name;
+        if (target.length && !target.includes(String(pd))) pd = +target[0];
+      });
+    if (n === undefined) return;
+    /* a pasted name that only says what the exercises say stays automatic */
+    for (const k of ks) if (ownNames[k] && nameKey(ownNames[k]) === nameKey(autoName(k))) delete ownNames[k];
+    save();
+    list();
+    dirty = false;
+    go("plan");
+    if (!n) tell1("These are already in your plan.");
+  }
+  let was1 = 7;
+  $("aPut").onclick = () => ((was1 = nd), usePaste(false));
+  $("aSwap").onclick = () => ((was1 = nd), usePaste(true));
+
+  /* ---------- CHOOSING DAYS ---------- */
+  function dayChips(id, d) {
+    $(id).innerHTML =
+      `<button type="button" data-k="0" aria-pressed="${d === "0"}"><b>Every day</b></button>` +
+      dayKeys()
+        .map((k) => `<button type="button" data-k="${k}" aria-pressed="${d !== "0" && d.includes(k)}"><b>Day ${k}</b><span>${esc(dayName(k))}</span></button>`)
+        .join("");
+  }
+  /* at least one day stays chosen */
+  const flipDay = (d, k) => {
+    if (k === "0") return "0";
+    if (d === "0") return k;
+    const x = d.includes(k) ? d.replace(k, "") : [...d, k].sort().join("");
+    return [...x].some((y) => +y <= nd) ? x : d;
+  };
+
+  /* ---------- CHANGE SEVERAL AT ONCE ---------- */
+  let beDays = "";
+  $("selEd").onclick = () => {
+    if (inSet()) return tell1("End this set before changing the plan.");
+    const l = every().filter((e) => sel?.has(e.id));
+    if (!l.length) return;
+    const t = l.every(timed),
+      now1 = (f) => (l.every((e) => f(e) === f(l[0])) ? "Now " + f(l[0]) : "Keep as is");
+    beDays = "";
+    $("beT").textContent = "Change " + count1(l.length, "exercise");
+    $("beRL").textContent = t ? "Time, seconds" : "Reps";
+    $("beR").max = t ? 7200 : 100;
+    $("beS").value = $("beR").value = $("beP").value = "";
+    $("beS").placeholder = now1((e) => e.sets);
+    $("beR").placeholder = t ? now1((e) => e.hold) : "Keep as is";
+    if (!t) {
+      const m = l.filter((e) => !timed(e));
+      if (m.every((e) => e.reps === m[0].reps)) $("beR").placeholder = "Now " + m[0].reps;
+    }
+    $("beP").placeholder = now1((e) => e.rest);
+    const chips = () => {
+      $("beD").innerHTML = dayKeys()
+        .map((k) => {
+          const on = l.every((e) => visDays(e).includes(k));
+          return `<button type="button" data-k="${k}" aria-pressed="${on || beDays.includes(k)}"${on ? " disabled" : ""}><b>Day ${k}</b><span>${on ? "Already there" : esc(dayName(k))}</span></button>`;
+        })
+        .join("");
+    };
+    chips();
+    $("beD").onclick = (v) => {
+      const k = v.target.closest("[data-k]")?.dataset.k;
+      if (!k) return;
+      beDays = beDays.includes(k) ? beDays.replace(k, "") : beDays + k;
+      chips();
+      $("beD").querySelector(`[data-k="${k}"]`).focus();
+    };
+    $("beF").onsubmit = (v) => {
+      v.preventDefault();
+      const s = $("beS").value,
+        r = $("beR").value,
+        p = $("beP").value,
+        ch = l.map((e) => {
+          const x = { ...e };
+          if (s) x.sets = Math.round(+s);
+          if (r && (t || !timed(e))) x[t ? "hold" : "reps"] = Math.round(+r);
+          if (p) x.rest = Math.round(+p);
+          if (beDays) x.d = joinDays(e.d, beDays);
+          return x;
+        });
+      $("be").close();
+      if (!s && !r && !p && !beDays) return;
+      if (inSet()) return tell1("End this set before changing the plan.");
+      put(...ch);
+      leaveSel();
+      offerUndo(`${count1(l.length, "exercise")} changed.`, () => put(...l));
+    };
+    $("be").showModal();
+  };
+  $("beX").onclick = () => $("be").close();
+
+  /* ---------- HOW MANY TRAINING DAYS (in Settings) ---------- */
+  function setDays(n) {
+    if (run) return tell1("Finish or stop the set or rest before changing this.");
+    n = clampN(n, 1, 7);
+    if (n === nd) return;
+    const lost = n < nd ? every().filter((e) => e.d !== "0" && [...e.d].some((k) => +k > n && +k <= nd)).length : 0;
+    nd = n;
+    if (dn > nd) dn = 1;
+    if (pd > nd) pd = nd;
+    save();
+    list();
+    draw();
+    tell1(lost ? `Day ${n + 1} is hidden. Its exercises are kept and come back if you add the day again.` : `${count1(n, "training day")}.`);
+  }
+  $("ndUp").onclick = () => setDays(nd + 1);
+  $("ndDown").onclick = () => setDays(nd - 1);
+
+  /* ---------- DELETE AND UNDO ---------- */
+  const shared = (e) => visDays(e).length > 1;
+  function drop(ids) {
+    if (inSet()) return tell1("End this set before changing the plan.");
+    const l = every().filter((e) => ids.includes(e.id)),
+      many = l.filter(shared);
+    if (!l.length) return;
+    if (!many.length) return remove(l);
+    /* an exercise can be on more than one day: ask once for all of them */
+    const n = many.map((e) => e.name),
+      who1 = n.length < 4 ? n.join(n.length === 2 ? " and " : ", ") : n.slice(0, 2).join(", ") + ` and ${n.length - 2} others`;
+    $("shT").textContent = l.length === 1 ? `Delete ${l[0].name}?` : `Delete ${l.length} exercises?`;
+    $("shP").textContent = `${who1} ${n.length > 1 ? "are" : "is"} also on other days. Where do you want to delete ${n.length > 1 ? "them" : "it"}?`;
+    $("shDay").textContent = "Only day " + pd;
+    $("shDay").onclick = () => ($("sh").close(), remove(l, pd));
+    $("shAll").onclick = () => ($("sh").close(), remove(l));
+    $("sh").showModal();
+  }
+  $("shX").onclick = () => $("sh").close();
+  let undoT,
+    undoDo = null;
+  /* only = a day: shared exercises stay on their other days */
+  function remove(l, only) {
+    if (inSet()) return tell1("End this set before changing the plan.");
+    const curWas = cur,
+      gone = l.map((e) => without(e, only && shared(e) ? [String(only)] : dayKeys())),
+      closing = sub && page === "plan" && gone.some((e) => e.id === sub),
+      from = !!history.state?.sel;
+    dirty = dirty && !closing;
+    put(...gone);
+    endEmpty();
+    if (sel) endSel();
+    if (closing) go("plan", from);
+    else if (from) history.back();
+    offerUndo(`${l.length === 1 ? l[0].name : l.length + " exercises"} deleted${only ? " from day " + only : ""}.`, () => {
+      cur = curWas;
+      put(...l);
+    });
+  }
+  /* nothing left to do today: end the rest that was running */
+  function endEmpty() {
+    if (!run || ex()) return;
+    au.pause();
+    run = null;
+    list();
+    draw();
+  }
+  function offerUndo(text, back) {
+    tell1("");
+    $("undoT").textContent = text;
+    $("undo").hidden = false;
+    undoDo = back;
+    const wait = () => {
+      clearTimeout(undoT);
+      undoT = setTimeout(() => ($("undo").contains(document.activeElement) ? wait() : hideUndo()), 8000);
+    };
+    wait();
+  }
+  function hideUndo() {
+    clearTimeout(undoT);
+    $("undo").hidden = true;
+    undoDo = null;
+  }
+  $("undoB").onclick = () => {
+    if (inSet()) return tell1("End this set, then tap Undo.");
+    undoDo?.();
+    hideUndo();
+    tell1("Restored.");
+  };
+  $("del").onclick = () => sub && drop([sub]);
+
+  /* ---------- PDF AND TEXT ---------- */
+  let exKind = "pdf",
+    exAll = false;
+  const span = (s) => (s < 60 ? s + " sec" : Math.floor(s / 60) + " min" + (s % 60 ? ` ${s % 60} sec` : "")),
+    work = (e) => (timed(e) ? span(e.hold) : String(e.reps)),
+    restOf = (e) => (e.rest ? span(e.rest) : "None"),
+    kgOf = (e) => (!timed(e) && wt[e.id] ? fmtW(wt[e.id]) : ""),
+    daysOut = () => (exAll ? dayKeys() : [String(pd)]).map((k) => ({ k, name: dayName(k), g: groups(planOf(k)) })).filter((d) => d.g.length);
+  const planText = () =>
+    daysOut()
+      .map(
+        (d) =>
+          `DAY ${d.k}: ${d.name}\n\n` +
+          d.g
+            .map(([g, x]) => `${g}\n` + x.map((e) => `- ${e.name}: ${[`${e.sets} × ${work(e)}`, kgOf(e), e.rest && "rest " + span(e.rest)].filter(Boolean).join(", ")}`).join("\n"))
+            .join("\n\n"),
+      )
+      .join("\n\n\n");
+  function openExport(kind) {
+    exKind = kind;
+    exAll = !planOf(pd).length;
+    $("exT").textContent = kind === "pdf" ? "Save as PDF" : "Copy as text";
+    exDraw();
+    $("exd").showModal();
+  }
+  const canShare = () => {
+    try {
+      return matchMedia("(pointer: coarse)").matches && navigator.canShare({ files: [new File(["x"], "x.pdf", { type: "application/pdf" })] });
+    } catch {
+      return false;
+    }
+  };
+  function exDraw() {
+    const day = planOf(pd).length;
+    $("exScope").innerHTML = `<button data-s="day" aria-pressed="${!exAll}"${day ? "" : " disabled"}><b>This day</b>${esc(dayName(pd))}</button><button data-s="all" aria-pressed="${exAll}"><b>Whole plan</b>${count1(dayKeys().filter((k) => planOf(k).length).length, "day")}</button>`;
+    const text = exKind === "text";
+    $("exText").hidden = !text;
+    if (text) $("exText").textContent = planText();
+    $("exP").textContent = text ? "Paste it into a message or a note." : "Sets, reps, rest and weights on A4 pages.";
+    $("exGo").textContent = text ? "Copy" : "Save PDF";
+    $("exShare").hidden = text || !canShare();
+  }
+  $("exScope").onclick = (v) => {
+    const b = v.target.closest("[data-s]");
+    if (!b) return;
+    exAll = b.dataset.s === "all";
+    exDraw();
+    $("exScope").querySelector("[aria-pressed=true]").focus();
+  };
+  $("exX").onclick = () => $("exd").close();
+  $("exGo").onclick = async () => {
+    if (exKind === "pdf") {
+      savePdf();
+      $("exd").close();
+      return tell1("PDF made. Look in your downloads.");
+    }
+    const t = planText();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(t);
+      ok = true;
+    } catch {
+      /* pages without https cannot use the clipboard directly */
+      const a = document.createElement("textarea");
+      a.value = t;
+      a.readOnly = true;
+      a.style.cssText = "position:fixed;top:0;opacity:0";
+      $("exd").append(a);
+      a.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch {}
+      a.remove();
+    }
+    if (!ok) {
+      getSelection().selectAllChildren($("exText"));
+      $("exP").textContent = "This browser blocked copying. The text is selected: copy it by hand.";
+      return;
+    }
+    $("exd").close();
+    tell1("Copied. You can paste it anywhere.");
+  };
+  $("exShare").onclick = () => {
+    const f = pdfFile();
+    navigator.share({ files: [f], title: "Workout plan" }).then(
+      () => $("exd").close(),
+      (e) => {
+        if (e?.name === "AbortError") return;
+        savePdf(f);
+        $("exd").close();
+        tell1("Sharing did not work, so the PDF was saved instead.");
+      },
+    );
+  };
+  const pdfFile = () => new File([makePdf(planSheets(daysOut()))], exAll ? "workout-plan.pdf" : `workout-plan-day-${pd}.pdf`, { type: "application/pdf" });
+  function savePdf(f = pdfFile()) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(f);
+    a.download = f.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
+  /* A page is a list of things to draw, in points from the top left of an A4 page (595 x 842):
+     { x, y, w, h, c } is a filled box; { x, y, t, s, c, b, w } is text with size, color, bold and the most width it may use. */
+  function planSheets(days) {
+    const INK = "#18181a",
+      SOFT = "#5b5b60",
+      LINE = "#dcdcde",
+      L = 48,
+      R = 547,
+      COL = [L, 304, 344, 414, 486],
+      pages = [];
+    let p, y;
+    const text = (x, y1, t, s, c, w, b) => p.push({ x, y: y1, t, s, c, w, b }),
+      box = (x, y1, w, h, c) => p.push({ x, y: y1, w, h, c });
+    for (const d of days) {
+      const sheet = (more) => {
+        pages.push((p = []));
+        box(0, 0, 595, 92, "#1c1c1f");
+        box(L, 88, 40, 4, "#ffcb1f");
+        text(L, 36, `DAY ${d.k}${more ? ", CONTINUED" : ""}`, 12, "#ffcb1f", 400, 1);
+        text(L, 66, d.name, 25, "#ffffff", R - L, 1);
+        ["Exercise", "Sets", "Reps or time", "Rest", "Weight"].forEach((t, i) => text(COL[i], 118, t, 9.5, SOFT, 90));
+        box(L, 126, R - L, 1, INK);
+        y = 126;
+      };
+      /* a day that is only a little too long gets tighter rows, so it stays on one page */
+      const room = 664 / d.g.reduce((a, [, x]) => a + 35 + 22 * x.length, 0),
+        k = room >= 0.74 ? Math.min(1, room) : 1,
+        row = 22 * k;
+      sheet();
+      for (const [g, x] of d.g) {
+        /* keep a heading together with its first row */
+        if (y + 31 * k + row > 791) sheet(true);
+        text(L, y + 23 * k, g, 14, INK, 300, 1);
+        y += 31 * k;
+        for (const e of x) {
+          if (y + row > 791) sheet(true);
+          [e.name, String(e.sets), work(e), restOf(e), kgOf(e) || "-"].forEach((t, i) => text(COL[i], y + 14.5 * k, t, k < 0.85 ? 10 : 11, INK, (COL[i + 1] || R) - COL[i] - 8));
+          y += row;
+          box(L, y - 1, R - L, 0.6, LINE);
+        }
+        y += 4 * k;
+      }
+    }
+    pages.forEach((q, i) => {
+      p = q;
+      text(L, 816, `Workout plan, ${dateText(Date.now(), { day: "numeric", month: "long", year: "numeric" })}`, 9, SOFT, 300);
+      text(R - 58, 816, `Page ${i + 1} of ${pages.length}`, 9, SOFT, 80);
+    });
+    return pages;
+  }
+
+  /* A small PDF writer. The fonts built into every PDF reader cover western letters only,
+     so a page with any other script (Bangla, Hindi, Arabic...) is drawn as a picture instead. */
+  const WIN = Object.fromEntries([..."€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"].map((c, i) => [c, [128, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 142, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 158, 159][i]])),
+    winCode = (c) => {
+      const n = c.codePointAt(0);
+      return (n > 31 && n < 127) || (n > 159 && n < 256) ? n : WIN[c];
+    },
+    WIDE1 = "278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584".split(" ").map(Number),
+    helv = (t, s, b) => ([...t].reduce((a, c) => a + (WIDE1[winCode(c) - 32] || 667), 0) / 1000) * s * (b ? 1.08 : 1);
+  /* smaller letters first, then cut with dots */
+  function fit(o, wide1) {
+    let { t, s } = o;
+    while (s > o.s * 0.75 && wide1(t, s, o.b) > o.w) s -= 0.5;
+    if (wide1(t, s, o.b) > o.w) {
+      const c = [...t];
+      while (c.length > 1 && wide1(c.join("") + "…", s, o.b) > o.w) c.pop();
+      t = c.join("").trimEnd() + "…";
+    }
+    return { t, s };
+  }
+  function makePdf(pages) {
+    const out = [],
+      add = (s) => out.push(s),
+      n2 = (v) => +v.toFixed(2),
+      rgb = (c) => [1, 3, 5].map((i) => +(parseInt(c.slice(i, i + 2), 16) / 255).toFixed(3)).join(" "),
+      hex = (a) => "<" + a.map((n) => n.toString(16).padStart(2, "0")).join("") + ">",
+      stream = (dict, s) => `<< ${dict} /Length ${s.length} >>\nstream\n${s}\nendstream`;
+    /* objects: 1 catalog, 2 pages, 3 and 4 fonts, 5 info, then two or three for each page */
+    const kids = [];
+    for (const p of pages) {
+      const plain = p.every((o) => !o.t || [...o.t].every(winCode)),
+        at = 6 + out.length;
+      let res, body1;
+      if (plain) {
+        body1 = p
+          .map((o) => {
+            if (!o.t) return `${rgb(o.c)} rg ${n2(o.x)} ${n2(842 - o.y - o.h)} ${n2(o.w)} ${n2(o.h)} re f`;
+            const { t, s } = fit(o, helv);
+            return `BT /${o.b ? "B" : "A"} ${s} Tf ${rgb(o.c)} rg ${n2(o.x)} ${n2(842 - o.y)} Td ${hex([...t].map(winCode))} Tj ET`;
+          })
+          .join("\n");
+        res = "/Font << /A 3 0 R /B 4 0 R >>";
+      } else {
+        const K = 2.5,
+          cv = document.createElement("canvas"),
+          g = cv.getContext("2d");
+        cv.width = Math.round(595 * K);
+        cv.height = Math.round(842 * K);
+        g.scale(K, K);
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, 595, 842);
+        const font = (s, b) => `${b ? 600 : 400} ${s}px Barlow, system-ui, sans-serif`,
+          m = (t, s, b) => ((g.font = font(s, b)), g.measureText(t).width);
+        for (const o of p) {
+          g.fillStyle = o.c;
+          if (!o.t) {
+            g.fillRect(o.x, o.y, o.w, o.h);
+            continue;
+          }
+          const { t, s } = fit(o, m);
+          g.font = font(s, o.b);
+          g.fillText(t, o.x, o.y);
+        }
+        body1 = "q 595 0 0 842 0 0 cm /I Do Q";
+        res = `/XObject << /I ${at + 2} 0 R >>`;
+        p.pic = stream(`/Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode`, atob(cv.toDataURL("image/jpeg", 0.9).split(",")[1]));
+      }
+      add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << ${res} >> /Contents ${at + 1} 0 R >>`);
+      add(stream("", body1));
+      if (p.pic) add(p.pic);
+      kids.push(at + " 0 R");
+    }
+    const font = (b) => `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${b} /Encoding /WinAnsiEncoding >>`,
+      objs = ["<< /Type /Catalog /Pages 2 0 R /Lang (en) >>", `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${kids.length} >>`, font(""), font("-Bold"), "<< /Title (Workout plan) /Producer (Rep coach) >>", ...out];
+    let s = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
+    const where = objs.map((o, i) => {
+        const w = s.length;
+        s += `${i + 1} 0 obj\n${o}\nendobj\n`;
+        return w;
+      }),
+      xref = s.length;
+    s += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${where.map((w) => String(w).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  }
+
+  /* ---------- HISTORY PAGE ----------
+     log = workouts, oldest first: { d: day, n: plan day, name, a: start, z: end, s: sets }
+     set = { i: exercise id, x: name, g: group, r: reps or q: seconds, w: weight in kg, t: time } */
+  let hTab = "w",
+    hMax = 60;
+  const amount = (s) => (s.q ? (s.q < 60 ? s.q + " sec" : mmss(s.q) + " min") : s.r + (s.r === 1 ? " rep" : " reps")),
+    setText = (s) => (s.w ? `${s.r} × ${fmtW(s.w)}` : amount(s)),
+    lifted = (l) => l.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0),
+    bigW = (kg) => Math.round(shown(kg)).toLocaleString("en") + " " + unit,
+    dateText = (t, o = { weekday: "short", day: "numeric", month: "short" }) => new Date(t).toLocaleDateString("en", o),
+    count1 = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`,
+    minutes = (w) => Math.max(1, Math.round((w.z - w.a) / 60000)),
+    findW = (a) => log.find((w) => String(w.a) === a);
+  /* every workout that has this exercise: its date and its sets */
+  const sessions = (id) =>
+    log.map((w) => ({ a: w.a, s: w.s.filter((s) => s.i === id) })).filter((w) => w.s.length);
+  const validSub = (s) =>
+    s.startsWith("w/") ? !!findW(s.slice(2)) : s.startsWith("x/") && sessions(s.slice(2)).length > 0;
+
+  function historyPage() {
+    const none = !log.length;
+    $("hEmpty").hidden = !none;
+    $("hSome").hidden = none;
+    /* this week, from Monday */
+    const mon = new Date();
+    mon.setHours(0, 0, 0, 0);
+    mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const week = log.filter((w) => w.a >= mon.getTime()),
+      ws = week.flatMap((w) => w.s);
+    $("hStats").innerHTML = [
+      [week.length, week.length === 1 ? "workout" : "workouts"],
+      [ws.length, ws.length === 1 ? "set" : "sets"],
+      [Math.round(shown(lifted(ws))).toLocaleString("en"), unit + " lifted"],
+    ]
+      .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`)
+      .join("");
+    for (const b of $("hTabs").children) b.setAttribute("aria-pressed", b.dataset.t === hTab);
+    $("hItems").innerHTML = hTab === "w" ? workoutRows() : exerciseRows();
+    $("hMore").hidden = hTab !== "w" || log.length <= hMax;
+    detail();
+  }
+  function workoutRows() {
+    let month = "",
+      h = "";
+    for (const w of log.slice(-hMax).reverse()) {
+      const m = dateText(w.a, { month: "long", year: "numeric" }),
+        kg = lifted(w.s);
+      if (m !== month) h += `${month ? "</ul></li>" : ""}<li class="grp"><div class="g"><h3>${m}</h3></div><ul>`;
+      month = m;
+      h += `<li class="${sub === "w/" + w.a ? "on" : ""}"><button class="pick chev" data-h="w/${w.a}"><span class="date"><b>${new Date(w.a).getDate()}</b>${dateText(w.a, { weekday: "short" })}</span><span><b>${esc(w.name)}</b>${count1(w.s.length, "set")}, ${minutes(w)} min${kg ? ", " + bigW(kg) : ""}</span></button></li>`;
+    }
+    return h + (h ? "</ul></li>" : "");
+  }
+  function exerciseRows() {
+    const m = new Map();
+    for (const w of log)
+      for (const s of w.s) {
+        const o = m.get(s.i) || { best: 0 };
+        m.set(s.i, { x: s.x, g: s.g, i: s.i, t: s.t, best: Math.max(o.best, s.w || 0) });
+      }
+    const l = [...m.values()].sort((a, b) => b.t - a.t);
+    return `<li class="grp"><ul>${l
+      .map(
+        (o) =>
+          `<li class="${sub === "x/" + o.i ? "on" : ""}"><button class="pick chev" data-h="${esc("x/" + o.i)}"><span class="pic">${picOf(o.x, o.g)}</span><span><b>${esc(o.x)}</b>${o.best ? `Best ${fmtW(o.best)}, last` : "Last"} ${dateText(o.t, { day: "numeric", month: "short" })}</span></button></li>`,
+      )
+      .join("")}</ul></li>`;
+  }
+  /* the chart on the open page (History or Profile): its points, and a goal line if there is one */
+  let chartOf = null,
+    chartGoal = null;
+  function detail() {
+    chartOf = chartGoal = null;
+    $("hNone").hidden = !!sub;
+    $("hBox").hidden = !sub;
+    if (!sub) return;
+    const id = sub.slice(2);
+    if (sub[0] === "w") {
+      const w = findW(id),
+        kg = lifted(w.s),
+        by = new Map();
+      w.s.forEach((s, i) => by.set(s.i, [...(by.get(s.i) || []), [s, i]]));
+      $("hT").textContent = w.name;
+      $("hBody").innerHTML =
+        `<p class="soft">${dateText(w.a, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p><p class="soft">${count1(w.s.length, "set")}, ${minutes(w)} min${kg ? `, ${bigW(kg)} lifted` : ""}</p><p class="tip">Tap a set to correct it.</p>` +
+        [...by.values()]
+          .map(
+            (l) =>
+              `<div class="hx"><span class="pic">${picOf(l[0][0].x, l[0][0].g)}</span><div><b>${esc(l[0][0].x)}</b><div class="row">${l.map(([s, i]) => `<button class="line chip" data-s="${i}">${setText(s)}</button>`).join("")}</div></div></div>`,
+          )
+          .join("") +
+        '<button id="hDel" class="quiet">Delete this workout</button>';
+      return;
+    }
+    const l = sessions(id),
+      last = l.at(-1).s.at(-1),
+      weighted = l.some((w) => w.s.some((s) => s.w)),
+      secs1 = !!last.q,
+      val = (s) => (weighted ? s.w || 0 : s.q || s.r || 0),
+      top = (w) => w.s.reduce((a, s) => (val(s) > val(a) || (val(s) === val(a) && (s.r || 0) > (a.r || 0)) ? s : a)),
+      tops = l.map((w) => ({ a: w.a, s: top(w) })),
+      best = tops.reduce((a, w) => (val(w.s) > val(a.s) ? w : a)),
+      shownVal = (s) => (weighted ? Math.round(shown(val(s)) * 10) / 10 : val(s));
+    $("hT").textContent = last.x;
+    $("hBody").innerHTML =
+      `<div class="stats two2"><div><b>${setText(best.s)}</b><span>Best set, ${dateText(best.a, { day: "numeric", month: "short" })}</span></div><div><b>${setText(tops.at(-1).s)}</b><span>Last workout</span></div></div>` +
+      (tops.length > 1
+        ? `<h3 class="ct">${weighted ? "Heaviest weight each workout, " + unit : secs1 ? "Longest set each workout, seconds" : "Most reps in a set, each workout"}</h3><div class="chart"></div>`
+        : '<p class="tip">Do this exercise in one more workout to see your progress line.</p>') +
+      `<h3 class="ct">All workouts</h3><ul class="plain">${[...l]
+        .reverse()
+        .map((w) => `<li><b>${dateText(w.a)}</b><span>${w.s.map((s) => `<span class="nb">${setText(s)}</span>`).join(", ")}</span></li>`)
+        .join("")}</ul>`;
+    if (tops.length > 1) {
+      chartOf = tops.map((w) => ({ a: w.a, v: shownVal(w.s), text: setText(w.s) }));
+      chart();
+      sizeWatch.disconnect();
+      sizeWatch.observe($("hBody").querySelector(".chart"));
+    }
+  }
+  /* one line: ink for the line, yellow only on the latest point. The list below it holds the same numbers */
+  const sizeWatch = new ResizeObserver(() => chart());
+  function chart() {
+    const box = $("p-" + page).querySelector(".chart");
+    if (!box || !chartOf) return;
+    const W = Math.round(box.clientWidth);
+    if (!W || box.dataset.w === String(W)) return;
+    box.dataset.w = W;
+    const P = chartOf,
+      H = 200,
+      L = 44,
+      R = 22,
+      T = 26,
+      B = 28,
+      vs = P.map((p) => p.v),
+      all1 = chartGoal === null ? vs : [...vs, chartGoal],
+      lo0 = Math.min(...all1),
+      hi0 = Math.max(...all1),
+      raw = (hi0 - lo0 || Math.max(1, hi0 * 0.2)) / 2,
+      mag = 10 ** Math.floor(Math.log10(raw)),
+      step = [1, 2, 2.5, 5, 10].map((k) => k * mag).find((k) => k >= raw),
+      lo = Math.max(0, Math.floor(lo0 / step) * step - (hi0 === lo0 && lo0 >= step ? step : 0)),
+      hi = Math.max(Math.ceil(hi0 / step) * step, lo + step),
+      t0 = P[0].a,
+      t1 = P.at(-1).a,
+      x = (p) => L + ((p.a - t0) / (t1 - t0 || 1)) * (W - L - R),
+      y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B),
+      ticks = [];
+    for (let v = lo; v <= hi + step / 100; v += step) ticks.push(+v.toFixed(2));
+    const end = P.at(-1),
+      day1 = (p) => dateText(p.a, { day: "numeric", month: "short" });
+    box.innerHTML =
+      `<svg width="${W}" height="${H}" role="img" aria-label="From ${P[0].v} on ${day1(P[0])} to ${end.v} on ${day1(end)}. Highest ${Math.max(...vs)}.${chartGoal === null ? "" : ` Goal ${chartGoal}.`}">` +
+      ticks
+        .map((v) => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 5}" text-anchor="end">${v}</text>`)
+        .join("") +
+      `<text x="${L}" y="${H - 6}">${day1(P[0])}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${day1(end)}</text>` +
+      (chartGoal === null ? "" : `<line class="aim" x1="${L}" x2="${W - R}" y1="${y(chartGoal)}" y2="${y(chartGoal)}"/>`) +
+      `<line class="cross" y1="${T}" y2="${H - B}" visibility="hidden"/>` +
+      `<polyline class="ln" points="${P.map((p) => x(p).toFixed(1) + "," + y(p.v).toFixed(1)).join(" ")}"/>` +
+      (P.length <= 24 ? P.slice(0, -1).map((p) => `<circle class="pt" cx="${x(p)}" cy="${y(p.v)}" r="4"/>`).join("") : "") +
+      `<circle class="end" cx="${x(end)}" cy="${y(end.v)}" r="6.5"/><text class="val" x="${x(end) + 8}" y="${y(end.v) - 13}" text-anchor="end">${end.v}</text>` +
+      (chartGoal === null ? "" : `<text class="aimt" x="${L + 6}" y="${y(chartGoal) + (y(chartGoal) > H / 2 ? -7 : 17)}">Goal ${chartGoal}</text>`) +
+      `<circle class="pick1" r="7" visibility="hidden"/></svg><div class="tipbox" hidden></div>`;
+    const svg = box.firstChild,
+      tip = box.lastChild,
+      cross = svg.querySelector(".cross"),
+      dot = svg.querySelector(".pick1");
+    svg.onpointermove = svg.onpointerdown = (v) => {
+      const at = v.clientX - svg.getBoundingClientRect().left,
+        p = P.reduce((a, q) => (Math.abs(x(q) - at) < Math.abs(x(a) - at) ? q : a));
+      for (const [k, n] of [["x1", x(p)], ["x2", x(p)], ["visibility", "visible"]]) cross.setAttribute(k, n);
+      for (const [k, n] of [["cx", x(p)], ["cy", y(p.v)], ["visibility", "visible"]]) dot.setAttribute(k, n);
+      tip.hidden = false;
+      tip.textContent = `${p.text}, ${day1(p)}`;
+      tip.style.left = Math.min(W - tip.offsetWidth, Math.max(0, x(p) - tip.offsetWidth / 2)) + "px";
+    };
+    svg.onpointerleave = () => {
+      tip.hidden = true;
+      cross.setAttribute("visibility", "hidden");
+      dot.setAttribute("visibility", "hidden");
+    };
+  }
+  $("hTabs").onclick = (v) => {
+    const b = v.target.closest("[data-t]");
+    if (!b) return;
+    hTab = b.dataset.t;
+    historyPage();
+  };
+  $("hItems").onclick = (v) => {
+    const b = v.target.closest("[data-h]");
+    if (b) go("history/" + encodeURIComponent(b.dataset.h));
+  };
+  $("hMore").onclick = () => {
+    hMax += 60;
+    historyPage();
+  };
+  $("hBack").onclick = () => go("history");
+  $("hBody").onclick = (v) => {
+    const b = v.target.closest("[data-s]"),
+      w = sub[0] === "w" && findW(sub.slice(2));
+    if (!w) return;
+    if (b) return fixSet(w, +b.dataset.s);
+    if (v.target.id === "hDel" && confirm("Delete this workout from your history? This cannot be undone.")) {
+      log = log.filter((x) => x !== w);
+      saveLog();
+      go("history");
+      tell1("Workout deleted.");
+    }
+  };
+  /* correct a set that was saved with the wrong reps or weight */
+  function fixSet(w, i) {
+    const s = w.s[i],
+      was = s.w ? round1(shown(s.w)) : "";
+    $("sdT").textContent = s.x;
+    $("sdL").textContent = s.q ? "Seconds" : "Reps";
+    $("sdN").value = s.q || s.r;
+    $("sdW").value = was;
+    $("sdWL").textContent = "Weight, " + unit;
+    $("sdW").closest("label").hidden = !!s.q;
+    $("sdF").onsubmit = (v) => {
+      v.preventDefault();
+      s[s.q ? "q" : "r"] = Math.max(1, Math.round(+$("sdN").value));
+      if (!s.q && $("sdW").value !== String(was)) s.w = toKg(+$("sdW").value || 0);
+      done1("Saved.");
+    };
+    $("sdDel").onclick = () => {
+      w.s.splice(i, 1);
+      if (!w.s.length) {
+        log = log.filter((x) => x !== w);
+        go("history");
+      }
+      done1("Set deleted.");
+    };
+    const done1 = (t) => {
+      $("sd").close();
+      saveLog();
+      if (w.s.length) historyPage();
+      draw();
+      tell1(t);
+    };
+    $("sd").showModal();
+  }
+  $("sdX").onclick = () => $("sd").close();
+
+  /* ---------- WEIGHT ON THE WORKOUT PAGE ---------- */
+  function setWeight(e, v) {
+    v = Math.min(1000, Math.max(0, round1(v)));
+    if (v) wt[e.id] = toKg(v);
+    else delete wt[e.id];
+    save();
+    list();
+    draw();
+  }
+  const bump = (dir) => {
+    const e = ex(),
+      by = unit === "lb" ? 5 : 2.5,
+      v = shown(wt[e.id] || 0) / by;
+    /* go to the next full step, so 21 becomes 22.5 and then 25 */
+    setWeight(e, (dir > 0 ? Math.floor(v + 1 + 1e-6) : Math.ceil(v - 1 - 1e-6)) * by);
+  };
+  $("wUp").onclick = () => bump(1);
+  $("wDown").onclick = () => bump(-1);
+  $("wSet").onclick = () => {
+    const e = ex();
+    $("wdT").textContent = "Weight for " + e.name;
+    $("wdL").textContent = "Weight, " + unit;
+    $("wdN").value = wt[e.id] ? round1(shown(wt[e.id])) : "";
+    $("wdF").onsubmit = (v) => {
+      v.preventDefault();
+      $("wd").close();
+      setWeight(e, +$("wdN").value || 0);
+    };
+    $("wd").showModal();
+    $("wdN").select();
+  };
+  $("wdX").onclick = () => $("wd").close();
+  $("unit").onclick = () => {
+    unit = unit === "kg" ? "lb" : "kg";
+    save();
+    list();
+    draw();
+  };
+
+  /* ---------- PROFILE PAGE ----------
+     body = { h: height in cm, g: { key: { v: goal, from: value when the goal was set } }, m: entries, oldest first }
+     entry = { d: "2026-12-28", v: { key: value } }, one for each day. Weight is kept in kg and lengths in cm, whatever unit is shown. */
+  const BODY = "rep-coach-body",
+    PARTS = [
+      ["Weight and body fat", [["weight", "Weight"], ["fat", "Body fat"]]],
+      ["Upper body", [["neck", "Neck"], ["shoulders", "Shoulders"], ["chest", "Chest"], ["waist", "Waist"], ["armL", "Left arm"], ["armR", "Right arm"]]],
+      ["Lower body", [["hips", "Hips"], ["thighL", "Left thigh"], ["thighR", "Right thigh"], ["calfL", "Left calf"], ["calfR", "Right calf"]]],
+    ],
+    PART = Object.fromEntries(PARTS.flatMap((p) => p[1])),
+    LIMIT = { weight: [20, 400], fat: [1, 75] } /* everything else: 5 to 300 cm */,
+    dayKey = (t = new Date()) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`,
+    noon = (d) => new Date(d + "T12:00:00").getTime(),
+    isKey = (k) => Object.hasOwn(PART, k),
+    num = (v) => typeof v === "number" && isFinite(v) && v > 0;
+  let body = { h: 0, g: {}, m: [] },
+    bTab = "m";
+  try {
+    const x = JSON.parse(localStorage.getItem(BODY) || "{}") || {},
+      seen = new Set();
+    if (num(x.h)) body.h = x.h;
+    for (const k in x.g || {}) if (isKey(k) && num(x.g[k]?.v)) body.g[k] = { v: x.g[k].v, from: num(x.g[k].from) ? x.g[k].from : x.g[k].v };
+    for (const e of Array.isArray(x.m) ? x.m : []) {
+      if (!e || !/^\d{4}-\d\d-\d\d$/.test(e.d) || isNaN(noon(e.d)) || seen.has(e.d)) continue;
+      const v = Object.fromEntries(Object.entries(e.v || {}).filter(([k, n]) => isKey(k) && num(n)));
+      if (!Object.keys(v).length) continue;
+      seen.add(e.d);
+      body.m.push({ d: e.d, v });
+    }
+    body.m.sort((a, b) => (a.d < b.d ? -1 : 1));
+  } catch {}
+  function saveBody() {
+    try {
+      localStorage.setItem(BODY, JSON.stringify(body));
+      return true;
+    } catch {
+      tell1("This device has no room to save your measurements. Delete old workouts in History.");
+      return false;
+    }
+  }
+  const unitOf = (k) => (k === "weight" ? unit : k === "fat" ? "%" : lenIs),
+    bShown = (k, v) => round1(k === "weight" ? shown(v) : k === "fat" || lenIs === "cm" ? v : v / 2.54),
+    bBase = (k, v) => (k === "weight" ? toKg(v) : k === "fat" || lenIs === "cm" ? v : v * 2.54),
+    withUnit = (k, n) => n + (k === "fat" ? "%" : " " + unitOf(k)),
+    fmtB = (k, v) => withUnit(k, bShown(k, v)),
+    shortDay = (d) => dateText(noon(d), { day: "numeric", month: "short", ...(d.slice(0, 4) === dayKey().slice(0, 4) ? {} : { year: "numeric" }) }),
+    valuesOf = (k) => body.m.filter((e) => e.v[k]).map((e) => ({ d: e.d, v: e.v[k] })),
+    entry = (d) => body.m.find((e) => e.d === d),
+    height = () => {
+      if (!body.h) return "Not added yet";
+      if (lenIs === "cm") return round1(body.h) + " cm";
+      const n = Math.round(body.h / 2.54);
+      return `${Math.floor(n / 12)} ft ${n % 12} in`;
+    };
+  function moved(k, l) {
+    const by = round1(bShown(k, l.at(-1).v) - bShown(k, l[0].v));
+    return by ? (by > 0 ? "+" : "−") + withUnit(k, Math.abs(by)) : "No change";
+  }
+  function goalText(k, now) {
+    const g = body.g[k];
+    if (!g) return "";
+    const left = round1(Math.abs(bShown(k, now) - bShown(k, g.v)));
+    return !left || (g.from >= g.v ? now <= g.v : now >= g.v)
+      ? `Goal of ${fmtB(k, g.v)} reached`
+      : `${withUnit(k, left)} to your goal of ${fmtB(k, g.v)}`;
+  }
+  const validBody = (s) => s === "new" || (s.startsWith("d/") ? !!entry(s.slice(2)) : s.startsWith("m/") && isKey(s.slice(2)) && valuesOf(s.slice(2)).length > 0);
+
+  /* a front view of the body, as in a mirror, with a yellow tape on the part that is measured */
+  const TAPE = {
+    neck: "M45 21H55",
+    shoulders: "M31 28H69",
+    chest: "M35 36H65",
+    waist: "M39 51H61",
+    hips: "M37 62H63",
+    armL: "M25 38L35 41",
+    armR: "M75 38L65 41",
+    thighL: "M35 73L49 74",
+    thighR: "M65 73L51 74",
+    calfL: "M34 88H47",
+    calfR: "M66 88H53",
+  };
+  function bodyArt(k) {
+    if (k === "weight")
+      return '<svg class="bod" viewBox="0 0 64 64" aria-hidden="true"><rect class="b1" x="7" y="7" width="50" height="50" rx="12"/><path class="tp fillt" d="M17 31a15 15 0 0 1 30 0z"/><path class="nd" d="M32 30l5-9"/></svg>';
+    if (k === "fat")
+      return '<svg class="bod" viewBox="0 0 64 64" aria-hidden="true"><path class="b1" d="M32 5C43 19 51 28 51 40a19 19 0 0 1-38 0C13 28 21 19 32 5z"/><path class="tp" style="stroke-width:4" d="M39 31L25 49"/><circle class="tp fillt" cx="26" cy="34" r="3.6"/><circle class="tp fillt" cx="38" cy="46" r="3.6"/></svg>';
+    const low = /hips|thigh|calf/.test(k);
+    return `<svg class="bod" viewBox="${low ? "22 44 56 56" : "20 1 60 60"}" aria-hidden="true"><circle class="b1" cx="50" cy="11" r="8"/><path class="b1" d="M46 17h8v7l12 3q3 1 2 5l-5 17 1 16H36l1-16-5-17q-1-4 2-5l12-3z"/><path class="lm" style="stroke-width:9" d="M35 30L29 44 26 60M65 30l6 14 3 16"/><path class="lm" style="stroke-width:12" d="M43 65L41 82M57 65l2 17"/><path class="lm" style="stroke-width:9" d="M41 80L40 97M59 80l1 17"/><path class="tp" d="${TAPE[k]}"/></svg>`;
+  }
+
+  function profilePage() {
+    const some = body.m.length > 0,
+      w = valuesOf("weight");
+    $("bPic").innerHTML = bodyArt(w.length || !some ? "weight" : "waist");
+    if (w.length) {
+      const l = w.at(-1);
+      $("bSmall").textContent = "Weight, " + shortDay(l.d);
+      $("bBig").textContent = fmtB("weight", l.v);
+      $("bText").textContent = [w.length > 1 && `${moved("weight", w)} since ${shortDay(w[0].d)}`, goalText("weight", l.v)].filter(Boolean).join(". ").replace(/(\d) (kg|lb)/g, "$1\u00a0$2") || "Add it again next week to see your change.";
+    } else {
+      $("bSmall").textContent = some ? "Last measured" : "Your body";
+      $("bBig").textContent = some ? shortDay(body.m.at(-1).d) : "Track your changes";
+      $("bText").textContent = some ? "Add your weight too, to follow it here." : "Add your weight and sizes about once a week. Fill in only what you want to follow.";
+    }
+    $("bSome").hidden = !some;
+    for (const b of $("bTabs").children) b.setAttribute("aria-pressed", b.dataset.t === bTab);
+    $("bItems").innerHTML = bTab === "m" ? partRows() : dayRows();
+    const not = bTab === "m" ? Object.keys(PART).filter((k) => !valuesOf(k).length) : [];
+    $("bNot").hidden = !not.length;
+    $("bNot").textContent = "Not measured yet: " + not.map((k) => PART[k].toLowerCase()).join(", ") + ".";
+    $("bH").textContent = height();
+    $("bHset").textContent = body.h ? "Change" : "Add";
+    $("bNone").hidden = !!sub;
+    $("bNone").textContent = some ? "Choose a measurement to see its progress." : "Your progress will show here after you add measurements.";
+    $("bBox").hidden = sub[0] !== "m";
+    $("bForm").hidden = !sub || sub[0] === "m";
+    if (sub[0] === "m") partDetail(sub.slice(2));
+  }
+  function partRows() {
+    return PARTS.map(([g, l]) => {
+      const rows = l
+        .map(([k, name]) => [k, name, valuesOf(k)])
+        .filter((x) => x[2].length)
+        .map(
+          ([k, name, v]) =>
+            `<li class="${sub === "m/" + k ? "on" : ""}"><button class="pick chev" data-b="m/${k}"><span class="pic">${bodyArt(k)}</span><span><b>${name}</b>${v.length > 1 ? `${moved(k, v)} since ${shortDay(v[0].d)}` : shortDay(v[0].d)}</span><span class="bv">${fmtB(k, v.at(-1).v)}</span></button></li>`,
+        )
+        .join("");
+      return rows && `<li class="grp"><div class="g"><h3>${g}</h3></div><ul>${rows}</ul></li>`;
+    }).join("");
+  }
+  function dayRows() {
+    let month = "",
+      h = "";
+    for (const e of [...body.m].reverse()) {
+      const t = noon(e.d),
+        m = dateText(t, { month: "long", year: "numeric" }),
+        ks = Object.keys(PART).filter((k) => e.v[k]);
+      if (m !== month) h += `${month ? "</ul></li>" : ""}<li class="grp"><div class="g"><h3>${m}</h3></div><ul>`;
+      month = m;
+      h += `<li class="${sub === "d/" + e.d ? "on" : ""}"><button class="pick chev" data-b="d/${e.d}"><span class="date"><b>${new Date(t).getDate()}</b>${dateText(t, { weekday: "short" })}</span><span><b>${count1(ks.length, "measurement")}</b>${ks.slice(0, 2).map((k) => `${PART[k]} ${fmtB(k, e.v[k])}`).join(", ")}${ks.length > 2 ? ` and ${ks.length - 2} more` : ""}</span></button></li>`;
+    }
+    return h + (h ? "</ul></li>" : "");
+  }
+  function partDetail(k) {
+    const l = valuesOf(k),
+      now = l.at(-1),
+      g = body.g[k];
+    $("bT").textContent = PART[k];
+    $("bBody").innerHTML =
+      `<div class="stats two2"><div><b>${fmtB(k, now.v)}</b><span>Latest, ${shortDay(now.d)}</span></div><div><b>${l.length > 1 ? moved(k, l) : "First one"}</b><span>${l.length > 1 ? "Since " + shortDay(l[0].d) : "Your starting point"}</span></div></div>` +
+      `<div class="goal"><div><b>Goal</b><span>${g ? goalText(k, now.v) : "Add one if you are working toward a number"}</span></div><button id="bGoal" class="line">${g ? "Change" : "Add goal"}</button></div>` +
+      (l.length > 1 ? `<h3 class="ct">${PART[k]}, ${unitOf(k)}</h3><div class="chart"></div>` : '<p class="tip">Measure it on one more day to see your progress line.</p>') +
+      `<h3 class="ct">All measurements</h3><p class="soft">Tap one to correct it.</p><ul class="vals">${[...l]
+        .reverse()
+        .map((x) => `<li><button class="pick chev" data-b="d/${x.d}"><b>${dateText(noon(x.d), { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</b><span class="bv">${fmtB(k, x.v)}</span></button></li>`)
+        .join("")}</ul>`;
+    chartOf = null;
+    if (l.length > 1) {
+      chartOf = l.map((x) => ({ a: noon(x.d), v: bShown(k, x.v), text: fmtB(k, x.v) }));
+      chartGoal = g ? bShown(k, g.v) : null;
+      chart();
+      sizeWatch.disconnect();
+      sizeWatch.observe($("bBody").querySelector(".chart"));
+    }
+  }
+
+  /* the form to add a day, or correct one */
+  function openBody() {
+    dirty = false;
+    if (sub !== "new" && sub[0] !== "d") return;
+    const e = sub === "new" ? null : entry(sub.slice(2));
+    $("bfT").textContent = e ? "Edit measurements" : "Add measurements";
+    $("bfDay").max = dayKey();
+    $("bfDay").value = e ? e.d : dayKey();
+    $("bfDel").hidden = !e;
+    $("bfTip").textContent = e ? "Empty a field to remove that measurement." : "Fill in only what you measured. Leave the rest empty.";
+    $("bfAll").innerHTML = PARTS.map(
+      ([g, l]) =>
+        `<fieldset><legend>${g}</legend><div class="f">${l
+          .map(([k, name]) => {
+            const [lo, hi] = LIMIT[k] || [5, 300],
+              last = valuesOf(k).at(-1),
+              was = e?.v[k] ? bShown(k, e.v[k]) : "";
+            return `<label${k === "hips" ? ' class="w"' : ""}>${name}, ${unitOf(k)}<input data-k="${k}" data-was="${was}" value="${was}" type="number" inputmode="decimal" step="any" min="${Math.ceil(bShown(k, lo))}" max="${Math.floor(bShown(k, hi))}" placeholder="${!e && last ? "Last: " + bShown(k, last.v) : ""}" /></label>`;
+          })
+          .join("")}</div></fieldset>`,
+    ).join("");
+    $("bPane").scrollTop = 0;
+  }
+  $("bForm").oninput = () => (dirty = true);
+  $("bForm").onsubmit = (v) => {
+    v.preventDefault();
+    const old = sub === "new" ? null : entry(sub.slice(2)),
+      d = $("bfDay").value,
+      got = {};
+    for (const i of $("bfAll").querySelectorAll("input"))
+      if (i.value !== "") got[i.dataset.k] = old && i.value === i.dataset.was ? old.v[i.dataset.k] : bBase(i.dataset.k, +i.value);
+    if (!Object.keys(got).length) {
+      tell1(old ? "Fill in at least one, or tap Delete." : "Fill in at least one measurement.");
+      $("bfAll").querySelector("input").focus();
+      return;
+    }
+    const before = body.m,
+      same = entry(d);
+    /* one entry for each day: a second one on the same day is added to the first */
+    const joined = same && same !== old;
+    body.m = [...before.filter((x) => x !== old && x !== same), { d, v: joined ? { ...same.v, ...got } : got }].sort((a, b) => (a.d < b.d ? -1 : 1));
+    if (!saveBody()) return void (body.m = before);
+    dirty = false;
+    go("profile");
+    tell1(joined ? `Added to your measurements of ${shortDay(d)}.` : "Measurements saved.");
+  };
+  $("bfX").onclick = () => {
+    dirty = false;
+    go("profile");
+  };
+  $("bfDel").onclick = () => {
+    const e = entry(sub.slice(2));
+    if (!confirm(`Delete all measurements of ${shortDay(e.d)}? This cannot be undone.`)) return;
+    body.m = body.m.filter((x) => x !== e);
+    saveBody();
+    dirty = false;
+    go("profile");
+    tell1("Measurements deleted.");
+  };
+  $("bAdd").onclick = () => go("profile/new");
+  $("bBack").onclick = () => go("profile");
+  $("bTabs").onclick = (v) => {
+    const b = v.target.closest("[data-t]");
+    if (!b) return;
+    bTab = b.dataset.t;
+    profilePage();
+  };
+  $("bItems").onclick = (v) => {
+    const b = v.target.closest("[data-b]");
+    if (b) go("profile/" + b.dataset.b);
+  };
+  $("bBody").onclick = (v) => {
+    const b = v.target.closest("[data-b]");
+    if (b) return go("profile/" + b.dataset.b);
+    if (v.target.id === "bGoal") askGoal(sub.slice(2));
+  };
+
+  /* one small pop-up for a goal and for height; height in inches uses two fields */
+  function ask(title, tip, fields, done) {
+    $("bdT").textContent = title;
+    $("bdTip").textContent = tip;
+    $("bdAll").innerHTML = fields
+      .map(([name, value, lo, hi, step]) => `<label${fields.length < 2 ? ' class="w"' : ""}>${name}<input type="number" inputmode="decimal" step="${step}" min="${lo}" max="${hi}" value="${value}" /></label>`)
+      .join("");
+    const inputs = [...$("bdAll").querySelectorAll("input")];
+    $("bdF").onsubmit = (v) => {
+      v.preventDefault();
+      $("bd").close();
+      done(...inputs.map((i) => i.value));
+      saveBody();
+      profilePage();
+    };
+    $("bd").showModal();
+    inputs[0].select();
+  }
+  function askGoal(k) {
+    const g = body.g[k],
+      was = g ? String(bShown(k, g.v)) : "",
+      [lo, hi] = LIMIT[k] || [5, 300];
+    ask("Goal for " + PART[k].toLowerCase(), "Leave it empty for no goal.", [[`Goal, ${unitOf(k)}`, was, Math.ceil(bShown(k, lo)), Math.floor(bShown(k, hi)), "any"]], (x) => {
+      if (x === was) return;
+      if (x) body.g[k] = { v: bBase(k, +x), from: valuesOf(k).at(-1).v };
+      else delete body.g[k];
+    });
+  }
+  $("bHset").onclick = () => {
+    const tip = "Leave it empty to remove your height.",
+      inch = Math.round(body.h / 2.54);
+    if (lenIs === "cm")
+      ask("Your height", tip, [["Height, cm", body.h ? round1(body.h) : "", 50, 260, "any"]], (x) => {
+        if (x !== String(round1(body.h))) body.h = +x || 0;
+      });
+    else
+      ask("Your height", tip, [["Feet", body.h ? Math.floor(inch / 12) : "", 1, 8, 1], ["Inches", body.h ? inch % 12 : "", 0, 11, 1]], (f, i) => {
+        const n = f ? +f * 12 + (+i || 0) : 0;
+        if (n !== inch) body.h = n * 2.54;
+      });
+  };
+  $("bdX").onclick = () => $("bd").close();
+  $("lenU").onclick = () => {
+    lenIs = lenIs === "cm" ? "in" : "cm";
+    save();
+    list();
+  };
+
+  /* ---------- FULL-SCREEN TIMER ----------
+     Only for exercises that keep going until the time is up (treadmill, bike ...), when the phone can stand in front of you.
+     It shows the same set as the workout page, so nothing here counts time by itself. Once opened it comes back for the next such exercise, until it is closed. */
+  const realFull = (on) => {
+      const d = document;
+      try {
+        if (on && !d.fullscreenElement) d.documentElement.requestFullscreen?.({ navigationUI: "hide" })?.catch(() => {});
+        if (!on && d.fullscreenElement) d.exitFullscreen().catch(() => {});
+      } catch {}
+    },
+    clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"),
+    keepsGoing = (e) => e?.first === "go";
+  let fullShown = false;
+  function setFull(on) {
+    fullOn = on;
+    save();
+    if (on) realFull(true);
+    draw();
+    $(on ? "flMain" : "bigT").focus({ preventScroll: true });
+  }
+  function drawFull(e, k, s) {
+    $("bigT").hidden = !keepsGoing(e);
+    keepsGoing(e) && k !== "rest" ? ($("stage").dataset.go = "") : delete $("stage").dataset.go;
+    const on = fullOn && page === "workout" && keepsGoing(e);
+    if (on !== fullShown) {
+      fullShown = on;
+      $("full").hidden = !on;
+      $("stage").inert = on;
+      on ? stayOn() : realFull(false);
+    }
+    if (!on) return;
+    const set = (i, t) => {
+        if ($(i).textContent !== t) $(i).textContent = t;
+      },
+      t = k === "idle" ? clock(e.hold) : k === "ready" ? String(s) : clock(s);
+    $("full").dataset.k = k;
+    set("flName", $("name").textContent);
+    set("flSet", $("setline").textContent);
+    set("flWord", $("word").textContent);
+    set("flNum", t);
+    $("flNum").style.setProperty("--n", Math.max(3, t.length));
+    set("flDone", k === "go" ? `${clock(Math.max(0, e.hold - s))} done of ${clock(e.hold)}` : k === "idle" ? $("hint").textContent : "");
+    set("flMain", $("main").textContent);
+    set("flB", $("b").textContent);
+    $("flB").hidden = $("b").hidden;
+  }
+  $("bigT").onclick = () => setFull(true);
+  $("flX").onclick = () => setFull(false);
+  $("flMain").onclick = $("flTime").onclick = () => {
+    realFull(true);
+    press();
+  };
+  $("flB").onclick = () => $("b").onclick();
+  $("flTurn").hidden = !(screen.orientation?.lock && document.documentElement.requestFullscreen && matchMedia("(pointer: coarse)").matches);
+  $("flTurn").onclick = async () => {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+      await screen.orientation.lock(innerHeight > innerWidth ? "landscape" : "portrait");
+    } catch {
+      tell1("Turn your phone by hand. If the picture does not turn, switch on auto-rotate.");
+    }
+  };
+  /* the phone's Back button or Esc leaves the browser's full screen: leave ours too */
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && fullShown) setFull(false);
+  });
+  document.addEventListener("keydown", (v) => {
+    if (v.key === "Escape" && fullShown && !document.querySelector("dialog[open]")) setFull(false);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && fullShown) stayOn();
+  });
+
+  /* ---------- MUSIC ----------
+     The person's own songs, kept on this device (IndexedDB), so they play without internet.
+     mOn = the person wants music now. The workout only holds it back: a paused set pauses the music, and the coach's voice makes it quieter. */
+  const MUS = "rep-coach-music",
+    mu = new Audio(),
+    canVol = (() => {
+      const a = new Audio();
+      a.volume = 0.5;
+      return a.volume === 0.5;
+    })() /* an iPhone does not let a page change the volume */,
+    mp = { vol: 0.6, auto: true, shuf: false, now: "", src: "files" };
+  let songs = [],
+    queue = [] /* ids in playing order */,
+    mOn = false,
+    mOff = false /* paused by hand: do not start again by itself */,
+    mUrl = "",
+    mUrlOf = "",
+    mBad = 0,
+    mHeld = false,
+    mDb = null,
+    mBusy = "",
+    mDrag = null;
+  try {
+    Object.assign(mp, JSON.parse(localStorage.getItem(MUS) || "{}"));
+    mp.vol = Math.min(1, Math.max(0.05, +mp.vol || 0.6));
+  } catch {}
+  const saveMp = () => {
+      try {
+        localStorage.setItem(MUS, JSON.stringify(mp));
+      } catch {}
+    },
+    song = () => songs.find((s) => s.id === mp.now) || songs[0];
+  function openDb() {
+    return (mDb ||= new Promise((ok, no) => {
+      const r = indexedDB.open(MUS, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("songs", { keyPath: "id" });
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    }).catch((e) => {
+      mDb = null;
+      throw e;
+    }));
+  }
+  /* one job on the store: f gets the store and returns a request */
+  async function inDb(write, f) {
+    const db = await openDb();
+    return new Promise((ok, no) => {
+      const t = db.transaction("songs", write ? "readwrite" : "readonly"),
+        r = f(t.objectStore("songs"));
+      t.oncomplete = () => ok(r.result);
+      t.onabort = t.onerror = () => no(t.error || r.error);
+    });
+  }
+  function order2() {
+    queue = songs.map((s) => s.id);
+    if (!mp.shuf) return;
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+  }
+  function playSong(id) {
+    const s = songs.find((x) => x.id === id) || song();
+    if (!s) return;
+    mOn = true;
+    mOff = false;
+    if (mUrlOf !== s.id) {
+      mp.now = mUrlOf = s.id;
+      saveMp();
+      const was = mUrl;
+      mu.src = mUrl = URL.createObjectURL(s.blob);
+      if (was) URL.revokeObjectURL(was);
+    }
+    try {
+      navigator.audioSession.type = "playback";
+    } catch {}
+    level(true);
+    mu.play().catch((e) => {
+      if (e.name === "NotAllowedError") mOn = false;
+      drawPlayer();
+    });
+    songMedia();
+    drawPlayer();
+  }
+  function pauseSong(byHand) {
+    mOn = false;
+    if (byHand) mOff = true;
+    mu.pause();
+    drawPlayer();
+  }
+  function nextSong(by) {
+    if (!songs.length) return;
+    const i = queue.indexOf(song().id),
+      id = queue[(i + by + queue.length) % queue.length];
+    if (id === mUrlOf) mu.currentTime = 0;
+    playSong(id);
+  }
+  /* called inside the tap that starts a set, so the phone allows the sound */
+  function musicGo() {
+    if (ownApp() || !songs.length || !mu.paused) return;
+    if (mOn || (mp.auto && !mOff)) playSong();
+  }
+  function musicEnd(ms) {
+    if (!mOn) return;
+    setTimeout(() => !run && mOn && pauseSong(), ms);
+  }
+  /* is the coach speaking now, or about to? */
+  function talking() {
+    if (ac?.state === "running" && ac.currentTime < talkEnd + 0.4) return true;
+    if (!run?.ear || au.paused) return false;
+    const c = au.currentTime;
+    return run.ev.some(([at, k]) => k !== null && c > at - 0.35 && c < at + (vi[k]?.[1] || 0.5) + 0.6);
+  }
+  function level(now1) {
+    if (!canVol) return;
+    const to = mp.vol * (talking() ? 0.22 : 1),
+      v = mu.volume;
+    if (Math.abs(v - to) > 0.004) mu.volume = now1 ? to : to < v ? Math.max(to, v - 0.2) : Math.min(to, v + 0.04);
+  }
+  /* runs with the workout clock */
+  function mixer() {
+    const held = !!run?.paused;
+    if (held !== mHeld) {
+      mHeld = held;
+      if (held) mu.pause();
+      else if (mOn && mu.paused) playSong();
+    }
+    if (!mu.paused) level();
+  }
+  /* lock screen and earbud buttons: they belong to the workout while a voice leads it, otherwise to the music */
+  function songMedia() {
+    const m = navigator.mediaSession,
+      s = song();
+    if (!m || !s || run?.ear || ownApp()) return;
+    try {
+      m.metadata = new MediaMetadata({ title: s.name, artist: "My music", album: "Gym rep coach" });
+    } catch {}
+    const h = { play: () => playSong(), pause: () => pauseSong(true), nexttrack: () => nextSong(1), previoustrack: () => back1() };
+    for (const k in h)
+      try {
+        m.setActionHandler(k, h[k]);
+      } catch {}
+  }
+  const back1 = () => (mu.currentTime > 3 ? (mu.currentTime = 0) : nextSong(-1));
+  mu.onplaying = () => (mBad = 0);
+  mu.onended = () => nextSong(1);
+  mu.onplay = mu.onpause = () => drawPlayer();
+  mu.ontimeupdate = mu.onloadedmetadata = () => drawTime();
+  mu.onerror = () => {
+    if (!mUrlOf) return;
+    mUrlOf = "";
+    if (!mOn) return;
+    tell1(`“${song()?.name}” could not be played.`);
+    if (++mBad < songs.length) nextSong(1);
+    else pauseSong();
+  };
+
+  /* the same player on the Music page, in the workout pop-up and on the full-screen timer */
+  const ICO = {
+      back: '<path d="M18 5v14L8 12zM5 5h2.5v14H5z" />',
+      play: '<path d="M7 4.5v15L20 12z" />',
+      pause: '<path d="M6 5h4.5v14H6zM13.5 5H18v14h-4.5z" />',
+      next: '<path d="M6 5v14l10-7zM16.5 5H19v14h-2.5z" />',
+    },
+    ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>`;
+  for (const p of document.querySelectorAll(".player"))
+    p.innerHTML =
+      `<div class="pt"><b data-t></b><span data-c></span></div>` +
+      (p.dataset.small === undefined ? '<input type="range" data-seek min="0" max="1000" value="0" aria-label="Place in the song" />' : "") +
+      `<div class="pb"><button data-m="back" aria-label="Previous song">${ico("back")}</button><button data-m="play"></button><button data-m="next" aria-label="Next song">${ico("next")}</button></div>` +
+      (p.dataset.small === undefined && canVol ? '<label class="pv"><span>Volume</span><input type="range" data-vol min="5" max="100" /></label>' : "");
+  const each = (q, f) => document.querySelectorAll(".player " + q).forEach(f);
+  function drawTime() {
+    const d = isFinite(mu.duration) && mUrlOf ? mu.duration : song()?.len || 0,
+      c = mUrlOf ? mu.currentTime : 0;
+    each("[data-seek]", (x) => {
+      if (x === mDrag) return;
+      x.value = d ? (1000 * c) / d : 0;
+      x.style.setProperty("--p", x.value / 10 + "%");
+      x.setAttribute("aria-valuetext", clock(Math.floor(c)) + " of " + clock(Math.floor(d)));
+    });
+    each("[data-c]", (x) => (x.textContent = d ? `${clock(Math.floor(c))} / ${clock(Math.floor(d))}` : ""));
+  }
+  function drawPlayer() {
+    const s = song(),
+      on = !mu.paused;
+    for (const p of document.querySelectorAll(".player")) p.hidden = !s || ownApp();
+    $("ton").hidden = ownApp();
+    each("[data-t]", (x) => (x.textContent = s?.name || ""));
+    each('[data-m="play"]', (x) => {
+      if (x.dataset.on === String(on)) return;
+      x.dataset.on = on;
+      x.innerHTML = ico(on ? "pause" : "play");
+      x.setAttribute("aria-label", on ? "Pause music" : "Play music");
+    });
+    each("[data-vol]", (x) => {
+      x.value = Math.round(mp.vol * 100);
+      x.style.setProperty("--p", ((x.value - 5) / 95) * 100 + "%");
+    });
+    $("mdT").textContent = s ? "Music" : "No music yet";
+    $("mdNo").hidden = !!s;
+    $("ton").dataset.on = on;
+    for (const r of $("mList").querySelectorAll("li")) {
+      const me = r.dataset.s === s?.id && (on || !!mUrlOf);
+      r.classList.toggle("on", me);
+      r.querySelector(".pick").setAttribute("aria-current", me);
+    }
+    drawTime();
+  }
+  /* the two buttons on the Profile page */
+  function drawDoors() {
+    for (const x of document.querySelectorAll('.mode[data-m="ear"] span')) x.textContent = "A voice leads the whole workout. " + (ownApp() ? "Keep this app open and the screen on." : "Keep your phone in your pocket.");
+    $("dHist").textContent = log.length ? count1(log.length, "workout") : "No workouts yet";
+    $("dMus").textContent = ownApp() ? "My music app" : songs.length ? count1(songs.length, "song") : "Add your songs";
+  }
+  function drawMusic() {
+    drawDoors();
+    const app = ownApp();
+    for (const b of $("mSrc").children) b.setAttribute("aria-pressed", b.dataset.src === mp.src);
+    $("mApp").hidden = !app;
+    $("mOwnTip").hidden = app;
+    $("mEar").hidden = mode !== "ear";
+    $("mEmpty").hidden = app || songs.length > 0 || !!mBusy;
+    $("mHas").hidden = app || !songs.length;
+    $("mWait").textContent = mBusy;
+    $("mAdd").hidden = app || !songs.length;
+    $("mN").textContent = count1(songs.length, "song");
+    $("mAuto").textContent = mp.auto ? "On" : "Off";
+    $("mAuto").setAttribute("aria-label", "Start with my workout: " + (mp.auto ? "On" : "Off"));
+    $("mShuf").textContent = mp.shuf ? "On" : "Off";
+    $("mShuf").setAttribute("aria-label", "Mix the order: " + (mp.shuf ? "On" : "Off"));
+    $("mDuck").textContent = canVol
+      ? "The music gets quieter when the coach speaks, and stops when you pause a set."
+      : "The music stops when you pause a set. This phone does not let an app make music quieter, so if you cannot hear the coach, pause the music.";
+    $("mList").innerHTML = songs
+      .map(
+        (s) =>
+          `<li data-s="${esc(s.id)}"><button class="pick"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${NOTE}</svg></span><span><b>${esc(s.name)}</b>${s.len ? clock(Math.round(s.len)) : ""}</span></button><button class="mdel" aria-label="Remove ${esc(s.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></li>`,
+      )
+      .join("");
+    drawPlayer();
+  }
+  const NOTE = '<path d="M9 18V6l11-2.5V16" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" />';
+  document.addEventListener("click", (v) => {
+    const b = v.target.closest?.(".player [data-m]");
+    if (!b) return;
+    if (b.dataset.m === "play") mu.paused ? playSong() : pauseSong(true);
+    else b.dataset.m === "next" ? nextSong(1) : back1();
+  });
+  document.addEventListener("input", (v) => {
+    const x = v.target;
+    if (x.dataset?.vol !== undefined) {
+      mp.vol = x.value / 100;
+      saveMp();
+      level(true);
+      drawPlayer();
+    } else if (x.dataset?.seek !== undefined) {
+      mDrag = x;
+      x.style.setProperty("--p", x.value / 10 + "%");
+    }
+  });
+  document.addEventListener("change", (v) => {
+    const x = v.target;
+    if (x.dataset?.seek === undefined) return;
+    mDrag = null;
+    if (mUrlOf && isFinite(mu.duration)) mu.currentTime = (mu.duration * x.value) / 1000;
+    drawTime();
+  });
+  /* can this device play the file, and how long is it? null = no */
+  const probe = (blob) =>
+    new Promise((ok) => {
+      const a = new Audio(),
+        u = URL.createObjectURL(blob),
+        end = (x) => {
+          clearTimeout(t);
+          a.removeAttribute("src");
+          URL.revokeObjectURL(u);
+          ok(x);
+        },
+        t = setTimeout(() => end(0), 8000);
+      a.preload = "metadata";
+      a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0);
+      a.onerror = () => end(null);
+      a.src = u;
+    });
+  async function addSongs(files) {
+    if (mBusy || !files.length) return;
+    let n = 0,
+      again = 0,
+      kept1 = true,
+      full2 = false;
+    const bad = [];
+    for (const [i, f] of files.entries()) {
+      mBusy = `Adding ${i + 1} of ${files.length}…`;
+      $("mWait").textContent = mBusy;
+      $("mEmpty").hidden = true;
+      if (songs.some((s) => s.file === f.name && s.blob.size === f.size)) {
+        again++;
+        continue;
+      }
+      const len = await probe(f);
+      if (len === null) {
+        bad.push(f.name);
+        continue;
+      }
+      const s = {
+        id: Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
+        name: f.name.replace(/\.[^.]{1,5}$/, "").replace(/_+/g, " ").trim() || "Song",
+        file: f.name,
+        len,
+        n: Date.now() + i / 1000,
+        blob: f,
+      };
+      try {
+        await inDb(true, (o) => o.put(s));
+      } catch (e) {
+        if (e?.name === "QuotaExceededError") {
+          full2 = true;
+          break;
+        }
+        kept1 = false;
+      }
+      songs.push(s);
+      n++;
+    }
+    mBusy = "";
+    order2();
+    drawMusic();
+    navigator.storage?.persist?.().catch(() => {});
+    tell1(
+      [
+        n && count1(n, "song") + " added.",
+        again && count1(again, "song") + (again > 1 ? " were" : " was") + " already here.",
+        bad.length && (bad.length > 1 ? `${bad.length} files` : `“${bad[0]}”`) + " cannot be played on this phone.",
+        full2 && "There is no more room on this phone.",
+        !kept1 && "This browser cannot keep songs. They go away when you close the app.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  }
+  $("mFile").onchange = () => {
+    const l = [...$("mFile").files];
+    addSongs(l).finally(() => ($("mFile").value = ""));
+  };
+  $("mAdd").onclick = $("mAdd1").onclick = () => $("mFile").click();
+  $("mList").onclick = (v) => {
+    const id = v.target.closest("[data-s]")?.dataset.s;
+    if (!id) return;
+    if (!v.target.closest(".mdel")) return id === mUrlOf && !mu.paused ? pauseSong(true) : playSong(id);
+    const s = songs.find((x) => x.id === id),
+      was = songs;
+    if (mUrlOf === id) {
+      pauseSong();
+      mUrlOf = "";
+      mu.removeAttribute("src");
+    }
+    if (mp.now === id) mp.now = "";
+    songs = songs.filter((x) => x !== s);
+    order2();
+    drawMusic();
+    /* the file itself goes only when Undo is no longer offered */
+    const gone = setTimeout(() => inDb(true, (o) => o.delete(id)).catch(() => {}), 9000);
+    offerUndo("Song removed.", () => {
+      clearTimeout(gone);
+      songs = was.filter((x) => x === s || songs.includes(x)).concat(songs.filter((x) => !was.includes(x)));
+      inDb(true, (o) => o.put(s)).catch(() => {});
+      order2();
+      drawMusic();
+    });
+  };
+  $("mSrc").onclick = (v) => {
+    const b = v.target.closest("[data-src]");
+    if (!b || b.dataset.src === mp.src) return;
+    if (run) return tell1("Finish or stop the set or rest before changing this.");
+    mp.src = b.dataset.src;
+    saveMp();
+    if (ownApp()) {
+      pauseSong();
+      try {
+        navigator.audioSession.type = "ambient";
+        navigator.mediaSession.metadata = null;
+      } catch {}
+    }
+    drawMusic();
+    draw();
+  };
+  /* lets the person hear at once whether both sounds play together on this phone */
+  $("mTry").onclick = async () => {
+    wake();
+    if (!vo) await loadVoice();
+    vo ? speak(["hello"]) : tell1(NOVOICE);
+  };
+  $("mAuto").onclick = () => {
+    mp.auto = !mp.auto;
+    saveMp();
+    drawMusic();
+  };
+  $("mShuf").onclick = () => {
+    mp.shuf = !mp.shuf;
+    saveMp();
+    order2();
+    drawMusic();
+  };
+  $("ton").onclick = () => $("md").showModal();
+  $("mdX").onclick = () => $("md").close();
+  $("md").onclick = (v) => v.target === $("md") && $("md").close();
+  inDb(false, (o) => o.getAll())
+    .then((l) => {
+      songs = l.sort((a, b) => a.n - b.n);
+      order2();
+      drawMusic();
+    })
+    .catch(() => {});
+
+  /* ---------- SETTINGS PAGE ---------- */
+  function settingsPage() {
+    const opt = (i, name, t) => {
+      $(i).textContent = t;
+      $(i).setAttribute("aria-label", name + ": " + t);
+    };
+    $("ndN").textContent = nd;
+    $("ndDown").disabled = nd < 2;
+    $("ndUp").disabled = nd > 6;
+    opt("snd", "Beeps", snd ? "On" : "Off");
+    opt("unit", "Weight unit", unit);
+    opt("lenU", "Body measurement unit", lenIs === "cm" ? "cm" : "inches");
+    opt("voice", "Voice", voice ? "On" : "Off");
+    opt("chg", "Time to change machine", chg ? chg + " sec" : "None");
+    $("who").innerHTML = VOICES.map(
+      ([id, name, about]) =>
+        `<button data-w="${id}" aria-pressed="${id === who}"><b>${name}</b><span>${about}</span></button>`,
+    ).join("");
+    $("chg").parentNode.hidden = mode !== "ear";
+    $("snd").parentNode.hidden = $("voice").parentNode.hidden = mode === "ear";
+    for (const b of document.querySelectorAll(".mode")) b.setAttribute("aria-pressed", b.dataset.m === mode);
+  }
+  for (const b of document.querySelectorAll(".mode"))
+    b.onclick = () => {
+      if (run) return tell1("Finish or stop the set or rest before changing this.");
+      mode = b.dataset.m;
+      save();
+      list();
+      draw();
+    };
+  $("snd").onclick = () => {
+    snd = !snd;
+    wake();
+    beep(660);
+    save();
+    list();
+  };
+  $("voice").onclick = () => {
+    voice = !voice;
+    wake();
+    say(["hello"]);
+    save();
+    list();
+  };
+  $("over").onclick = () => {
+    if (!confirm("Clear today's progress? All sets go back to 0. Your exercises, history and measurements stay.")) return;
+    au.pause();
+    run = null;
+    reps = 0;
+    done = {};
+    cur = "";
+    save();
+    list();
+    draw();
+    tell1("Today's progress is cleared.");
+  };
+
+  /* plan sync between devices; the page works without it */
+  let busy = false;
+  async function flush() {
+    if (!col || busy) return;
+    busy = true;
+    try {
+      for (const i of [...pend]) {
+        const v = own[i];
+        await col.doc(i).set(v);
+        if (own[i] === v) pend.delete(i);
+      }
+    } catch {
+      $("note").textContent = "Saved on this device only for now.";
+    }
+    busy = false;
+  }
+  (async () => {
+    try {
+      const db = await window.claude?.use?.("db");
+      if (!db) return;
+      col = db.collection("exercises");
+      col.onSnapshot(
+        (s) => {
+          for (const d of s.docs)
+            if (!pend.has(d.id)) own[d.id] = { ...d.data(), id: d.id };
+          save();
+          list();
+          if (!run) draw();
+        },
+        () => {},
+      );
+      flush();
+    } catch {}
+  })();
+
+  /* offline: sw.js keeps every file on the device. A new version waits until "Update app" is tapped, so a set is never interrupted */
+  (async () => {
+    const sw = navigator.serviceWorker,
+      say = (t) => ($("off").textContent = t);
+    if (!sw || !/^https?:$/.test(location.protocol)) return;
+    try {
+      let tapped = false;
+      const r = await sw.register("sw.js", { updateViaCache: "none" });
+      const offer = () => {
+        if (r.waiting && sw.controller) {
+          $("upd").hidden = false;
+          document.body.dataset.update = "";
+          say("A new version is ready.");
+        }
+      };
+      const watch = (w) =>
+        w?.addEventListener("statechange", () => {
+          if (w.state === "installed") offer();
+          if (w.state === "redundant" && !r.active)
+            say(
+              "Offline setup did not finish. Open the app again with internet.",
+            );
+        });
+      offer();
+      watch(r.installing);
+      r.addEventListener("updatefound", () => watch(r.installing));
+      $("upd").onclick = () => {
+        if (run) {
+          say("Finish or cancel the set or rest, then update.");
+          return;
+        }
+        tapped = true;
+        r.waiting?.postMessage("update");
+      };
+      sw.addEventListener("controllerchange", () => {
+        if (tapped) location.reload();
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) r.update().catch(() => {});
+      });
+      await sw.ready;
+      if ($("upd").hidden) say("Ready to use offline.");
+      navigator.storage?.persist?.().catch(() => {});
+    } catch {
+      say("Offline use is not available in this browser.");
+    }
+  })();
+
+  const hot = window.claude?.hot;
+  /* pop-up messages go away by themselves */
+  let noteT;
+  new MutationObserver(() => {
+    clearTimeout(noteT);
+    if ($("note").textContent) noteT = setTimeout(() => ($("note").textContent = ""), 6000);
+  }).observe($("note"), { childList: true });
+
+  /* first-time guide, opened again from Settings */
+  const SEEN = "rep-coach-guide",
+    markSeen = () => {
+      try {
+        localStorage.setItem(SEEN, "1");
+      } catch {}
+    };
+  $("how").onclick = () => {
+    $("tour").showModal();
+    $("tour").scrollTop = 0;
+  };
+  $("tourOk").onclick = () => {
+    markSeen();
+    $("tour").close();
+  };
+  $("tour").addEventListener("close", markSeen);
+
+  const boot = () => {
+    list();
+    draw();
+    route();
+    let seen = null;
+    try {
+      seen = localStorage.getItem(SEEN);
+    } catch {}
+    if (!seen) $("how").onclick();
+  };
+  hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}

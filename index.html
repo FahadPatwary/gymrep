@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Gym rep coach</title>
+    <meta name="description" content="A gym timer that counts reps and tells you when to lower, hold and lift. Works offline." />
+    <meta
+      name="claude:search"
+      content="A gym timer app with seven pages: Today, Workout, Plan, Music, History, Profile and Settings. Today shows the next exercise and a Start button. Workout is a full-screen weight-plate dial that counts reps and says when to lower, hold and lift, then times the rest. Plan is where a person builds a workout plan for one to seven training days by picking from a list of exercises or pasting a plan as text. History lists past workouts with reps and weights and draws a progress line for each exercise. Profile tracks body weight, body fat and tape measurements over time, with goals. Settings holds the coach voices and sounds. Also known as a rep counter, tempo trainer, set tracker or workout interval timer."
+    />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Rep coach" />
+    <meta name="theme-color" content="#1c1c1f" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/icon-180.png" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body data-page="today">
+    <main>
+      <!-- TODAY: what to do next -->
+      <section id="p-today" class="page">
+        <div class="two">
+          <div class="stick">
+            <p id="dayno" class="soft"></p>
+            <h1 id="dayname" tabindex="-1"></h1>
+            <div id="tdays" class="tabs" role="group" aria-label="Choose today's training day"></div>
+            <div id="prog" role="img" aria-label="Workout progress"></div>
+            <p id="sum" class="soft" role="status"></p>
+            <div id="hero">
+              <div id="card"></div>
+              <button id="start"></button>
+              <div id="how2"><span id="modeName"></span><a href="#settings">Change</a></div>
+            </div>
+          </div>
+          <div>
+            <h2 class="sec" style="margin-top: 0">Today's exercises</h2>
+            <p class="soft" style="margin-bottom: 10px">Tap one to do it now.</p>
+            <ul id="list" class="list cols"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- WORKOUT: full screen, no menu -->
+      <section id="p-workout" hidden>
+        <div id="stage" data-k="idle">
+          <div class="bar1">
+            <button id="x" aria-label="Close workout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
+            <p id="setline"></p>
+            <button id="ton" aria-label="Music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2.5V16" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg></button>
+            <button id="eg" aria-label="How to do this exercise">?</button>
+          </div>
+          <div class="what">
+            <span id="pic"></span>
+            <h1 id="name" tabindex="-1"></h1>
+          </div>
+          <div id="word" class="big" aria-live="polite"></div>
+          <p id="hint"></p>
+          <button id="bigT" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>Full-screen timer</button>
+          <div id="weight" hidden>
+            <button id="wDown" aria-label="Less weight">−</button>
+            <button id="wSet"><b id="wNum"></b><span id="wLast"></span></button>
+            <button id="wUp" aria-label="More weight">+</button>
+          </div>
+          <button id="dial" aria-label="Start, pause or count a rep">
+      <svg class="bar" viewBox="0 0 480 200" aria-hidden="true">
+        <rect x="0" y="93" width="480" height="14" rx="3" fill="#8a8a92" />
+        <rect x="0" y="101" width="480" height="6" rx="3" fill="#66666d" />
+        <rect x="114" y="14" width="20" height="172" rx="5" fill="#3a3a40" stroke="#0005" stroke-width="1.5" />
+        <rect x="118.4" y="20" width="3.6" height="160" rx="2" fill="#fff1" />
+        <rect x="94" y="25" width="18" height="150" rx="5" fill="#34343a" stroke="#0005" stroke-width="1.5" />
+        <rect x="97.96" y="31" width="3.2" height="138" rx="2" fill="#fff1" />
+        <rect x="77" y="39" width="15" height="122" rx="5" fill="#2e2e33" stroke="#0005" stroke-width="1.5" />
+        <rect x="80.3" y="45" width="2.7" height="110" rx="2" fill="#fff1" />
+        <rect x="63" y="53" width="12" height="94" rx="5" fill="#ffcb1f" stroke="#0005" stroke-width="1.5" />
+        <rect x="65.64" y="59" width="2.2" height="82" rx="2" fill="#fff1" />
+        <rect x="346" y="14" width="20" height="172" rx="5" fill="#3a3a40" stroke="#0005" stroke-width="1.5" />
+        <rect x="350.4" y="20" width="3.6" height="160" rx="2" fill="#fff1" />
+        <rect x="368" y="25" width="18" height="150" rx="5" fill="#34343a" stroke="#0005" stroke-width="1.5" />
+        <rect x="371.96" y="31" width="3.2" height="138" rx="2" fill="#fff1" />
+        <rect x="388" y="39" width="15" height="122" rx="5" fill="#2e2e33" stroke="#0005" stroke-width="1.5" />
+        <rect x="391.3" y="45" width="2.7" height="110" rx="2" fill="#fff1" />
+        <rect x="405" y="53" width="12" height="94" rx="5" fill="#ffcb1f" stroke="#0005" stroke-width="1.5" />
+        <rect x="407.64" y="59" width="2.2" height="82" rx="2" fill="#fff1" />
+      </svg>
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="100" fill="#0e0e10" />
+        <circle cx="100" cy="100" r="85" fill="#2c2c31" />
+        <path d="M15 100a85 85 0 0 1 170 0" fill="#fff1" />
+        <circle cx="100" cy="100" r="73" fill="#55555d" />
+        <circle cx="100" cy="100" r="70" fill="#151517" />
+        <circle
+          cx="100"
+          cy="100"
+          r="91"
+          fill="none"
+          stroke="#45454d"
+          stroke-width="9"
+        />
+        <circle
+          id="ring"
+          cx="100"
+          cy="100"
+          r="91"
+          fill="none"
+          stroke="#fff"
+          stroke-width="9"
+          pathLength="100"
+          stroke-dasharray="100"
+          stroke-dashoffset="100"
+          transform="rotate(-90 100 100)"
+        />
+      </svg>
+      <span><b id="num" class="big"></b><b id="sub"></b></span>
+    </button>
+          <div class="go">
+            <button id="main"></button><button id="a" class="alt"></button
+            ><button id="b" class="alt"></button>
+          </div>
+          <p id="upnext"></p>
+        </div>
+        <!-- cardio: only the time, big enough to read from a treadmill -->
+        <div id="full" role="region" aria-label="Full-screen timer" hidden>
+          <div class="ftop">
+            <button id="flX" aria-label="Close full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
+            <p><b id="flName"></b><span id="flSet"></span></p>
+            <button id="flTurn" aria-label="Turn the screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7L20 8.5M20 3.5v5h-5" /></svg></button>
+          </div>
+          <button id="flTime" aria-label="Start or pause"><span id="flWord"></span><b id="flNum" class="big"></b><span id="flDone"></span></button>
+          <div class="ftrack"><i id="flBar"></i></div>
+          <div class="fgo"><button id="flMain"></button><button id="flB"></button></div>
+          <div class="player" data-small hidden></div>
+        </div>
+        <aside id="side" aria-label="Today's exercises">
+          <h2>Today's exercises</h2>
+          <ul id="sideList" class="list"></ul>
+        </aside>
+      </section>
+
+      <!-- PLAN: add, edit, move and remove exercises -->
+      <section id="p-plan" class="page" hidden>
+        <div class="two">
+          <div id="planList" class="master">
+            <div class="head">
+              <h1 tabindex="-1">My plan</h1>
+              <div class="row">
+                <div id="moreWrap">
+                  <button id="more" class="line" aria-expanded="false" aria-controls="menu">More</button>
+                  <div id="menu" hidden>
+                    <button id="mSel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7" /></svg>Select exercises</button>
+                    <button id="mOrder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" /></svg>Change order</button>
+                    <button id="mPaste"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM9 12h6M9 16h4" /></svg>Paste a plan</button>
+                    <button id="mPdf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>Save as PDF</button>
+                    <button id="mCopy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM15 9V4H4v11h5" /></svg>Copy as text</button>
+                  </div>
+                </div>
+                <button id="add" class="solid">Add exercises</button>
+                <button id="moved" class="solid" hidden>Done</button>
+                <button id="allSel" class="line" hidden></button>
+              </div>
+            </div>
+            <div id="pdays" class="tabs" role="group" aria-label="Choose a day to edit"></div>
+            <div id="dayhead">
+              <h2 id="pname"></h2>
+              <button id="rename" class="quiet">Rename</button>
+            </div>
+            <p id="psum" class="soft" style="margin-bottom: 12px"></p>
+            <ul id="plist" class="list cols"></ul>
+          </div>
+          <div id="planEdit" class="stick detail">
+            <button id="back" class="back">‹ My plan</button>
+            <p id="empty" class="empty">Choose an exercise to edit it, or tap Add exercises.</p>
+            <div id="picker" hidden>
+              <div class="ptop">
+                <div class="pbar"><button id="aX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button><h1 id="adT" tabindex="-1"></h1></div>
+                <div id="aFind">
+                  <input id="aq" type="search" enterkeyhint="done" autocomplete="off" autocapitalize="off" maxlength="80" placeholder="Search exercises" aria-label="Search exercises" />
+                  <div id="aGroups" class="chips slide" role="group" aria-label="Muscle group"></div>
+                </div>
+              </div>
+              <div id="aPick">
+                <ul id="aList" class="list"></ul>
+                <button id="aOwn" class="quiet">Set every detail myself</button>
+              </div>
+              <div id="aPaste">
+                <label class="lab" for="aText">Copy a plan from WhatsApp or Notes, and paste it here</label>
+                <textarea id="aText" rows="7" spellcheck="false" placeholder="Day 1&#10;Bench press 4x10 60kg&#10;Push-ups 3x12&#10;&#10;Day 2&#10;Squat 5x5"></textarea>
+                <div id="aWhere"><span class="lab">Do it on</span><div id="aDays" class="days" role="group" aria-label="Do it on"></div></div>
+                <div id="aRead" role="status"></div>
+                <div class="row pfoot"><button id="aPut" class="solid"></button><button id="aSwap" class="line"></button></div>
+              </div>
+              <div id="aBar" class="pfoot" hidden><span id="aSay" role="status"></span><button id="aSet" class="line">Sets and days</button><button id="aGo" class="yes"></button></div>
+            </div>
+            <form id="editor" hidden>
+              <h1 id="dt" tabindex="-1"></h1>
+              <div class="f">
+                <label class="w">Name<input id="fName" maxlength="40" required autocomplete="off" /></label>
+                <div class="w"><span class="lab">Do it on</span><div id="fDays" class="days" role="group" aria-label="Do it on"></div></div>
+                <label class="w">Muscle group<select id="fGroup"></select></label>
+                <label>Sets<input id="fSets" type="number" inputmode="numeric" min="1" max="20" required /></label>
+                <label>Reps per set<input id="fReps" type="number" inputmode="numeric" min="1" max="100" required /></label>
+                <label>Rest, seconds<input id="fRest" type="number" inputmode="numeric" min="0" max="900" required /></label>
+                <label><span id="lKg"></span><input id="fKg" type="number" inputmode="decimal" min="0" max="1000" step="any" placeholder="None" /></label>
+              </div>
+              <details id="fMore" class="how">
+                <summary id="fMoreT"></summary>
+                <div class="f">
+                  <label class="w">Type of exercise<select id="fFirst">
+                    <option value="down">Reps, lower first (squat, dips)</option>
+                    <option value="up">Reps, lift or pull first (curl, row)</option>
+                    <option value="one">Steady reps, no hold (arm circles)</option>
+                    <option value="still">Timer, hold still (plank)</option>
+                    <option value="go">Timer, keep moving (cycling)</option>
+                  </select></label>
+                  <p id="fHelp" class="w help"></p>
+                <label>Lower, seconds<input id="fDown" type="number" inputmode="numeric" min="0" max="30" required /></label>
+                <label><span id="lHold">Hold, seconds</span><input id="fHold" type="number" inputmode="numeric" min="0" max="7200" required /></label>
+                <label><span id="lUp">Lift, seconds</span><input id="fUp" type="number" inputmode="numeric" min="0" max="30" required /></label>
+                </div>
+              </details>
+              <p id="fSum"></p>
+              <div class="row acts">
+                <button class="solid">Save</button>
+                <button id="again" class="line">Save and add another</button>
+                <button type="button" id="cancel" class="line">Cancel</button>
+                <button type="button" id="del" class="quiet">Delete</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- HISTORY: past workouts, and progress for each exercise -->
+      <section id="p-history" class="page" hidden>
+        <div class="two">
+          <div class="master">
+            <a class="up" href="#profile">‹ Profile</a>
+            <h1 tabindex="-1">History</h1>
+            <p id="hEmpty" class="empty">No workouts yet. Finish a set and it is saved here by itself, with your reps and weight.</p>
+            <div id="hSome">
+              <h2 class="sec">This week</h2>
+              <div id="hStats" class="stats"></div>
+              <div id="hTabs" class="tabs t2" role="group" aria-label="What to show">
+                <button data-t="w"><b>Workouts</b></button><button data-t="x"><b>Exercises</b></button>
+              </div>
+              <ul id="hItems" class="list"></ul>
+              <button id="hMore" class="line">Show older workouts</button>
+            </div>
+          </div>
+          <div class="stick detail">
+            <button id="hBack" class="back">‹ History</button>
+            <p id="hNone" class="empty">Choose a workout or an exercise to see its sets.</p>
+            <div id="hBox" class="panel" hidden>
+              <h1 id="hT" tabindex="-1"></h1>
+              <div id="hBody"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PROFILE: body measurements over time -->
+      <section id="p-profile" class="page" hidden>
+        <div class="two">
+          <div class="master">
+            <h1 tabindex="-1">Profile</h1>
+            <div class="doors">
+              <a href="#history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M4 16l5-5 4 3 7-8M20 11V6h-5" /></svg><span><b>History</b><small id="dHist"></small></span></a>
+              <a href="#music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-2.5V16" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></svg><span><b>Music</b><small id="dMus"></small></span></a>
+            </div>
+            <h2 class="sec">Body measurements</h2>
+            <div class="hero">
+              <div class="hcard"><span id="bPic" class="pic"></span><div><small id="bSmall"></small><h2 id="bBig"></h2><p id="bText"></p></div></div>
+              <button id="bAdd">Add measurements</button>
+            </div>
+            <div id="bSome">
+              <div id="bTabs" class="tabs t2" role="group" aria-label="What to show">
+                <button data-t="m"><b>Measurements</b></button><button data-t="d"><b>Dates</b></button>
+              </div>
+              <ul id="bItems" class="list"></ul>
+              <p id="bNot" class="soft"></p>
+            </div>
+            <div class="box"><div class="set"><div><b>Your height</b><span id="bH"></span></div><button id="bHset" class="line" aria-describedby="bH"></button></div></div>
+            <p class="soft only">Your measurements are saved on this device only.</p>
+          </div>
+          <div id="bPane" class="stick detail">
+            <button id="bBack" class="back">‹ Profile</button>
+            <p id="bNone" class="empty"></p>
+            <div id="bBox" class="panel" hidden>
+              <h1 id="bT" tabindex="-1"></h1>
+              <div id="bBody"></div>
+            </div>
+            <form id="bForm" class="panel" hidden>
+              <h1 id="bfT" tabindex="-1"></h1>
+              <p id="bfTip" class="tip"></p>
+              <label class="day">Date<input id="bfDay" type="date" min="1950-01-01" required /></label>
+              <details class="how">
+                <summary>How to measure</summary>
+                <ul>
+                  <li>Measure at the same time of day, before your workout.</li>
+                  <li>Keep the tape flat and snug, but do not pull it tight.</li>
+                  <li><b>Shoulders, chest, hips:</b> around the widest part.</li>
+                  <li><b>Waist:</b> level with your belly button, breathing out.</li>
+                  <li><b>Arms, thighs, calves:</b> around the thickest part. Flex the same way each time.</li>
+                  <li><b>Body fat:</b> use the number from a smart scale or your gym.</li>
+                </ul>
+              </details>
+              <div id="bfAll"></div>
+              <div class="row acts">
+                <button class="solid">Save</button>
+                <button type="button" id="bfX" class="line">Cancel</button>
+                <button type="button" id="bfDel" class="quiet">Delete</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- MUSIC -->
+      <section id="p-music" class="page" hidden>
+        <a class="up" href="#profile">‹ Profile</a>
+        <div class="head"><h1 tabindex="-1">Music</h1><button id="mAdd" class="solid" hidden>Add songs</button></div>
+        <div id="mSrc" class="modes" role="group" aria-label="Where your music comes from">
+          <button class="msrc line" data-src="app"><b>My music app</b><span>Spotify, YouTube Music or any other app plays behind this one</span></button>
+          <button class="msrc line" data-src="files"><b>Songs in this app</b><span>Music files you add from your phone</span></button>
+        </div>
+        <div id="mApp" hidden>
+          <div class="hero">
+            <h2>How to use it</h2>
+            <ol>
+              <li>Start your music in your music app.</li>
+              <li>Come back here and start your workout. The coach speaks over the music.</li>
+            </ol>
+            <button id="mTry" class="yes">Hear the coach over my music</button>
+            <div class="mgo"><a href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify</a><a href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube Music</a></div>
+          </div>
+          <div class="box mtips">
+            <p id="mEar"><b>In Earbuds mode</b> keep this app open and the screen on. The buttons on your earbuds control the music, not the workout.</p>
+            <p><b>Is the coach hard to hear?</b> Turn the volume down a little in your music app. This app cannot do that for you.</p>
+            <p><b>On an iPhone</b> turn silent mode off, or you will not hear the coach.</p>
+          </div>
+        </div>
+        <input id="mFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" multiple hidden />
+        <p id="mWait" class="soft" role="status"></p>
+        <div id="mEmpty" class="hero">
+          <h2>Play your songs while you train</h2>
+          <p>Choose songs saved on your phone. They stay in this app and play without internet.</p>
+          <button id="mAdd1" class="yes">Add songs</button>
+        </div>
+        <div id="mHas" hidden>
+          <div class="hero"><div class="player" hidden></div></div>
+          <div class="setcols">
+            <section>
+              <h2 class="sec" id="mN"></h2>
+              <ul id="mList" class="list grp"></ul>
+            </section>
+            <section>
+              <h2 class="sec">During a workout</h2>
+              <div class="box">
+                <div class="set"><div><b>Start with my workout</b><span>Music plays by itself when you start a set</span></div><button id="mAuto" class="line"></button></div>
+                <div class="set"><div><b>Mix the order</b><span>Songs play in a different order</span></div><button id="mShuf" class="line"></button></div>
+              </div>
+              <p id="mDuck" class="soft mtip"></p>
+            </section>
+          </div>
+        </div>
+        <p id="mOwnTip" class="soft mtip">You can choose many songs at once. They have to be music files on your phone, such as MP3. For Spotify or YouTube, choose “My music app”.</p>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="p-settings" class="page" hidden>
+        <h1 tabindex="-1">Settings</h1>
+        <div class="setcols">
+          <section>
+            <h2 class="sec">Plan</h2>
+            <div class="box"><div class="set"><div><b>Training days</b><span>How many different workouts your plan has</span></div>
+              <div class="step"><button id="ndDown" class="line" aria-label="One day less">−</button><b id="ndN" role="status"></b><button id="ndUp" class="line" aria-label="One day more">+</button></div></div></div>
+          </section>
+          <section>
+            <h2 class="sec">How to count</h2>
+            <div class="modes" role="group" aria-label="How to count">
+              <button class="mode line" data-m="ear"><b>Earbuds</b><span>A voice leads the whole workout. Keep your phone in your pocket.</span></button>
+              <button class="mode line" data-m="coach"><b>Coach me</b><span>Watch the screen. It sets the speed and counts for you.</span></button>
+              <button class="mode line" data-m="tap"><b>I'll tap</b><span>Go at your own speed. Tap the big dial for each rep.</span></button>
+            </div>
+          </section>
+          <section>
+            <h2 class="sec">Voice and sounds</h2>
+            <div class="box">
+              <div class="set tall"><div><b>Coach voice</b><span>Tap a voice to hear it and use it</span></div><div id="who" role="group" aria-label="Coach voice"></div></div>
+              <div class="set"><div><b>Beeps</b><span>A short sound when each step starts</span></div><button id="snd" class="line"></button></div>
+              <div class="set"><div><b>Voice</b><span>Says the rep number, hold and rest out loud</span></div><button id="voice" class="line"></button></div>
+              <div class="set"><div><b>Time to change machine</b><span>Extra rest when you move to a different exercise</span></div><button id="chg" class="line"></button></div>
+            </div>
+          </section>
+          <section>
+            <h2 class="sec">Help and data</h2>
+            <div class="box">
+              <div class="set"><div><b>Weight unit</b><span>Used for every weight in the app</span></div><button id="unit" class="line"></button></div>
+              <div class="set"><div><b>Body measurement unit</b><span>Used for sizes and height in Profile</span></div><button id="lenU" class="line"></button></div>
+              <div class="set"><div><b>How it works</b><span>A short guide to the app</span></div><button id="how" class="line">Open</button></div>
+              <div class="set"><div><b>Clear today's progress</b><span>Sets go back to 0. Your exercises, history and measurements stay.</span></div><button id="over" class="line">Clear</button></div>
+            </div>
+            <p id="off" class="soft" role="status"></p>
+            <button id="upd" class="yes" hidden>Update app</button>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <button id="live" hidden><b id="liveT"></b><span>Back to workout</span></button>
+    <nav aria-label="Main menu">
+      <a href="#today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8M6.5 7v10M17.5 7v10M3 9.5v5M21 9.5v5" /></svg><span>Today</span></a>
+      <a href="#plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></svg><span>Plan</span></a>
+      <a href="#profile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 20.5c.8-4 3.9-6 8-6s7.2 2 8 6" /></svg><span>Profile</span></a>
+      <a href="#settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg><span>Settings</span></a>
+    </nav>
+    <div id="selbar" role="group" aria-label="Selected exercises" hidden>
+      <b id="selN" role="status"></b>
+      <button id="selX" class="line" aria-label="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
+      <button id="selEd" class="solid">Change</button>
+      <button id="selDel">Delete</button>
+    </div>
+    <div id="undo" hidden><span id="undoT" role="status"></span><button id="undoB">Undo</button></div>
+    <p id="note" role="status"></p>
+
+    <dialog id="tour" aria-labelledby="tourT">
+      <h2 id="tourT">How it works</h2>
+      <ol>
+        <li><b>Today</b> shows your next exercise. Tap Start.</li>
+        <li><b>Forgot how to do one?</b> Tap the ? beside it to see it move.</li>
+        <li><b>Follow the screen or the voice.</b> It counts your reps, then times your rest.</li>
+        <li><b>Plan</b> is where you change exercises. <b>Profile</b> has your history, your music and your body measurements. <b>Settings</b> has the voices and sounds.</li>
+      </ol>
+      <h3>What the colors mean</h3>
+      <div class="key">
+        <span><b>Lower</b>Go down slowly</span><span class="h"><b>Hold</b>Stay still</span><span class="u"><b>Lift</b>Push or pull</span>
+      </div>
+      <h3>Choose how to count</h3>
+      <div class="modes" role="group" aria-label="How to count">
+        <button class="mode" data-m="ear"><b>Earbuds</b><span>A voice leads the whole workout. Keep your phone in your pocket.</span></button>
+        <button class="mode" data-m="coach"><b>Coach me</b><span>Watch the screen. It sets the speed and counts for you.</span></button>
+        <button class="mode" data-m="tap"><b>I'll tap</b><span>Go at your own speed. Tap the big dial for each rep.</span></button>
+      </div>
+      <p>You can change this in Settings. Everything you enter is saved on this device only.</p>
+      <button id="tourOk" class="yes">Got it</button>
+    </dialog>
+
+    <dialog id="egd" aria-labelledby="egT">
+      <div class="egh"><h2 id="egT"></h2><button id="egX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></div>
+      <p id="egWait" class="soft">The timer is paused. It carries on when you close this.</p>
+      <div id="egShow">
+        <div id="egFig" role="img"></div>
+        <div>
+          <ol id="egSteps"></ol>
+          <p class="feel"><i></i><span>Feel it here: <b id="egFeel"></b></span></p>
+          <p id="egAs" class="soft"><span id="egAsT"></span> <button id="egOther" class="quiet">Change</button></p>
+        </div>
+      </div>
+      <div id="egPick">
+        <p>There is no example with this name yet. Pick the one that looks most like it. The app remembers your choice.</p>
+        <ul id="egNear" class="list grp"></ul>
+        <select id="egAll" aria-label="All examples"></select>
+      </div>
+      <button id="egOk" class="solid">Close</button>
+    </dialog>
+
+    <dialog id="md" aria-labelledby="mdT">
+      <div class="egh"><h2 id="mdT"></h2><button id="mdX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></div>
+      <p id="mdNo">Open Profile, then Music, and add your songs before you start. Then you can control them here.</p>
+      <div class="player" hidden></div>
+    </dialog>
+
+    <dialog id="leave" aria-labelledby="leaveT">
+      <h2 id="leaveT">Stop this set?</h2>
+      <p>The set you are doing now will not be counted. Finished sets stay saved.</p>
+      <div class="row">
+        <button id="stay" class="yes">Keep going</button>
+        <button id="quit" class="line">Stop set</button>
+      </div>
+    </dialog>
+
+    <dialog id="wd" aria-labelledby="wdT">
+      <form id="wdF">
+        <h2 id="wdT"></h2>
+        <label><span id="wdL"></span><input id="wdN" type="number" inputmode="decimal" min="0" max="1000" step="any" /></label>
+        <p class="help">Leave it empty if you use no weight.</p>
+        <div class="row">
+          <button class="solid">Save</button>
+          <button type="button" id="wdX" class="line">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="sd" aria-labelledby="sdT">
+      <form id="sdF">
+        <h2 id="sdT"></h2>
+        <div class="f">
+          <label><span id="sdL"></span><input id="sdN" type="number" inputmode="numeric" min="1" max="7200" required /></label>
+          <label><span id="sdWL"></span><input id="sdW" type="number" inputmode="decimal" min="0" max="1000" step="any" /></label>
+        </div>
+        <div class="row">
+          <button class="solid">Save</button>
+          <button type="button" id="sdX" class="line">Cancel</button>
+          <button type="button" id="sdDel" class="quiet">Delete set</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="setd" aria-labelledby="setT">
+      <h2 id="setT">Sets and days</h2>
+      <span class="lab">Same for all</span>
+      <div id="sGoals" class="chips" role="group" aria-label="Same for all"></div>
+      <span class="lab">Or one by one</span>
+      <ul id="sList" class="list"></ul>
+      <span class="lab">Do them on</span>
+      <div id="sDays" class="days" role="group" aria-label="Do them on"></div>
+      <button id="sOk" class="solid">Done</button>
+    </dialog>
+
+    <dialog id="be" aria-labelledby="beT">
+      <form id="beF">
+        <h2 id="beT"></h2>
+        <p class="soft">Fill in only what you want to change.</p>
+        <div class="f f3">
+          <label>Sets<input id="beS" type="number" inputmode="numeric" min="1" max="20" /></label>
+          <label><span id="beRL"></span><input id="beR" type="number" inputmode="numeric" min="1" max="100" /></label>
+          <label>Rest, sec<input id="beP" type="number" inputmode="numeric" min="0" max="900" /></label>
+        </div>
+        <span class="lab">Also put them on</span>
+        <div id="beD" class="days" role="group" aria-label="Also put them on"></div>
+        <div class="row">
+          <button class="solid">Save</button>
+          <button type="button" id="beX" class="line">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="sh" aria-labelledby="shT">
+      <h2 id="shT"></h2>
+      <p id="shP"></p>
+      <div class="stack">
+        <button id="shDay" class="solid"></button>
+        <button id="shAll" class="line">Every day</button>
+        <button id="shX" class="quiet">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="exd" aria-labelledby="exT">
+      <h2 id="exT"></h2>
+      <div id="exScope" class="tabs t2" role="group" aria-label="What to include"></div>
+      <p id="exP" class="soft"></p>
+      <pre id="exText" tabindex="0" aria-label="Your plan as text"></pre>
+      <div class="row">
+        <button id="exGo" class="solid"></button>
+        <button id="exShare" class="line">Share</button>
+        <button id="exX" class="line">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="bd" aria-labelledby="bdT">
+      <form id="bdF">
+        <h2 id="bdT"></h2>
+        <div id="bdAll" class="f"></div>
+        <p id="bdTip" class="help"></p>
+        <div class="row">
+          <button class="solid">Save</button>
+          <button type="button" id="bdX" class="line">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="ren" aria-labelledby="renT">
+      <form id="renF">
+        <h2 id="renT"></h2>
+        <label>Name<input id="renI" maxlength="30" autocomplete="off" /></label>
+        <p id="renTip" class="help" style="margin-top: 8px"></p>
+        <div class="row">
+          <button class="solid">Save</button>
+          <button type="button" id="renX" class="line">Cancel</button>
+          <button type="button" id="renAuto" class="quiet">Name it by its exercises</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="art.js"></script>
+    <script src="library.js"></script>
+    <script src="moves.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
