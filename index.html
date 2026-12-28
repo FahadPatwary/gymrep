@@ -329,7 +329,7 @@
       <!-- MUSIC -->
       <section id="p-music" class="page" hidden>
         <a class="up" href="#profile">‹ Profile</a>
-        <div class="head"><h1 tabindex="-1">Music</h1><button id="mAdd" class="solid" hidden>Add songs</button></div>
+        <div class="head"><h1 tabindex="-1">Music</h1></div>
         <div id="mSrc" class="modes" role="group" aria-label="Where your music comes from">
           <button class="msrc line" data-src="app"><b>My music app</b><span>Spotify, YouTube Music or any other app plays behind this one</span></button>
           <button class="msrc line" data-src="files"><b>Songs in this app</b><span>Music files you add from your phone</span></button>
@@ -351,17 +351,21 @@
           </div>
         </div>
         <input id="mFile" type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" multiple hidden />
+        <input id="mDir" type="file" webkitdirectory multiple hidden />
         <p id="mWait" class="soft" role="status"></p>
         <div id="mEmpty" class="hero">
           <h2>Play your songs while you train</h2>
-          <p>Choose songs saved on your phone. They stay in this app and play without internet.</p>
-          <button id="mAdd1" class="yes">Add songs</button>
+          <p>Choose a folder with music on your phone. Every song in it is copied into this app and plays without internet.</p>
+          <button class="yes" data-add="dir">Add a folder</button>
+          <button class="mone" data-add="file">Choose single songs</button>
         </div>
         <div id="mHas" hidden>
           <div class="hero"><div class="player" hidden></div></div>
           <div class="setcols">
             <section>
-              <h2 class="sec" id="mN"></h2>
+              <div class="madd"><button class="solid" data-add="dir">Add a folder</button><button class="line" data-add="file">Add songs</button></div>
+              <div class="mpl" role="group" aria-label="Playlist"></div>
+              <div class="mhead"><h2 class="sec" id="mN"></h2><button id="mDelAll" class="quiet" hidden>Remove folder</button></div>
               <ul id="mList" class="list grp"></ul>
             </section>
             <section>
@@ -374,7 +378,7 @@
             </section>
           </div>
         </div>
-        <p id="mOwnTip" class="soft mtip">You can choose many songs at once. They have to be music files on your phone, such as MP3. For Spotify or YouTube, choose “My music app”.</p>
+        <p id="mOwnTip" class="soft mtip">Each folder becomes a playlist. Put new songs in the folder later? Add the folder again, and only the new ones are copied. They have to be music files on your phone, such as MP3. Songs saved inside Spotify, YouTube Music or Apple Music cannot be opened here. For those, choose “My music app”.</p>
       </section>
 
       <!-- SETTINGS -->
@@ -495,6 +499,7 @@
       <div class="egh"><h2 id="mdT"></h2><button id="mdX" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></div>
       <p id="mdNo">Open Profile, then Music, and add your songs before you start. Then you can control them here.</p>
       <div class="player" hidden></div>
+      <div class="mpl" role="group" aria-label="Playlist"></div>
     </dialog>
 
     <dialog id="leave" aria-labelledby="leaveT">

@@ -3959,7 +3959,7 @@
       a.volume = 0.5;
       return a.volume === 0.5;
     })() /* an iPhone does not let a page change the volume */,
-    mp = { vol: 0.6, auto: true, shuf: false, now: "", src: "files" };
+    mp = { vol: 0.6, auto: true, shuf: false, now: "", src: "files", list: "" /* the playlist: a folder, LOOSE, or "" for all songs */ };
   let songs = [],
     queue = [] /* ids in playing order */,
     mOn = false,
@@ -3980,7 +3980,22 @@
         localStorage.setItem(MUS, JSON.stringify(mp));
       } catch {}
     },
-    song = () => songs.find((s) => s.id === mp.now) || songs[0];
+    song = () => songs.find((s) => s.id === mp.now) || songs.find((s) => s.id === queue[0]) || songs[0];
+  /* playlists: each folder is one. LOOSE holds the songs that were added one by one. */
+  const LOOSE = "/",
+    dirOf = (s) => s.dir || LOOSE,
+    inList = (s, k = mp.list) => !k || dirOf(s) === k;
+  function listsNow() {
+    const dirs = [...new Set(songs.map(dirOf))].filter((d) => d !== LOOSE).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+      last = (d) => d.split("/").pop();
+    if (!dirs.length) return [];
+    return [
+      ["", "All songs"],
+      /* two folders with the same name also show the folder they are in */
+      ...dirs.map((d) => [d, dirs.some((x) => x !== d && last(x) === last(d)) ? d.split("/").slice(-2).join(" / ") : last(d)]),
+      ...(songs.some((s) => !s.dir) ? [[LOOSE, "Other songs"]] : []),
+    ];
+  }
   function openDb() {
     return (mDb ||= new Promise((ok, no) => {
       const r = indexedDB.open(MUS, 1);
@@ -4003,7 +4018,11 @@
     });
   }
   function order2() {
-    queue = songs.map((s) => s.id);
+    /* folders by name with their songs in file order (1, 2, 10), then the songs added one by one */
+    const nat = (a, b) => a.localeCompare(b, undefined, { numeric: true });
+    songs.sort((a, b) => !a.dir - !b.dir || (a.dir ? nat(a.dir, b.dir) || nat(a.file, b.file) : a.n - b.n));
+    if (!songs.some((s) => inList(s))) mp.list = "";
+    queue = songs.filter((s) => inList(s)).map((s) => s.id);
     if (!mp.shuf) return;
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -4039,10 +4058,30 @@
     mu.pause();
     drawPlayer();
   }
+  function pickList(k, quiet) {
+    mp.list = k;
+    order2();
+    /* a song that is playing now may finish first */
+    if (!queue.includes(mp.now)) {
+      if (mu.paused) {
+        const on = mOn; /* a paused set keeps its music waiting */
+        dropSong();
+        mOn = on;
+        mp.now = queue[0] || "";
+      } else if (!quiet) tell1(`“${listsNow().find((x) => x[0] === mp.list)?.[1]}” starts after this song.`);
+    }
+    saveMp();
+    drawMusic();
+  }
+  function dropSong() {
+    pauseSong();
+    mUrlOf = "";
+    mu.removeAttribute("src");
+  }
   function nextSong(by) {
     if (!songs.length) return;
     const i = queue.indexOf(song().id),
-      id = queue[(i + by + queue.length) % queue.length];
+      id = queue[i < 0 ? (by > 0 ? 0 : queue.length - 1) : (i + by + queue.length) % queue.length];
     if (id === mUrlOf) mu.currentTime = 0;
     playSong(id);
   }
@@ -4102,7 +4141,7 @@
     mUrlOf = "";
     if (!mOn) return;
     tell1(`“${song()?.name}” could not be played.`);
-    if (++mBad < songs.length) nextSong(1);
+    if (++mBad < queue.length) nextSong(1);
     else pauseSong();
   };
 
@@ -4174,8 +4213,19 @@
     $("mEmpty").hidden = app || songs.length > 0 || !!mBusy;
     $("mHas").hidden = app || !songs.length;
     $("mWait").textContent = mBusy;
-    $("mAdd").hidden = app || !songs.length;
-    $("mN").textContent = count1(songs.length, "song");
+    const lists = listsNow(),
+      shown1 = songs.filter((s) => inList(s)),
+      mb = shown1.reduce((a, s) => a + (s.blob?.size || 0), 0) / 1e6;
+    $("mN").textContent = count1(shown1.length, "song") + (mb >= 1 ? `, ${Math.round(mb)} MB` : "");
+    $("mDelAll").hidden = !mp.list || mp.list === LOOSE;
+    for (const x of document.querySelectorAll(".mpl")) {
+      const at = x.scrollLeft;
+      x.hidden = app || !lists.length;
+      x.innerHTML = lists
+        .map(([k, name]) => `<button data-l="${esc(k)}" aria-pressed="${k === mp.list}"><b>${esc(name)}</b> ${songs.filter((s) => inList(s, k)).length}</button>`)
+        .join("");
+      x.scrollLeft = at;
+    }
     $("mAuto").textContent = mp.auto ? "On" : "Off";
     $("mAuto").setAttribute("aria-label", "Start with my workout: " + (mp.auto ? "On" : "Off"));
     $("mShuf").textContent = mp.shuf ? "On" : "Off";
@@ -4183,10 +4233,10 @@
     $("mDuck").textContent = canVol
       ? "The music gets quieter when the coach speaks, and stops when you pause a set."
       : "The music stops when you pause a set. This phone does not let an app make music quieter, so if you cannot hear the coach, pause the music.";
-    $("mList").innerHTML = songs
+    $("mList").innerHTML = shown1
       .map(
         (s) =>
-          `<li data-s="${esc(s.id)}"><button class="pick"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${NOTE}</svg></span><span><b>${esc(s.name)}</b>${s.len ? clock(Math.round(s.len)) : ""}</span></button><button class="mdel" aria-label="Remove ${esc(s.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></li>`,
+          `<li data-s="${esc(s.id)}"><button class="pick"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${NOTE}</svg></span><span><b>${esc(s.name)}</b>${s.len ? clock(Math.round(s.len)) : ""}${s.dir && !mp.list ? (s.len ? ", " : "") + esc(lists.find((x) => x[0] === s.dir)?.[1] || "") : ""}</span></button><button class="mdel" aria-label="Remove ${esc(s.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></li>`,
       )
       .join("");
     drawPlayer();
@@ -4236,6 +4286,7 @@
     });
   async function addSongs(files) {
     if (mBusy || !files.length) return;
+    const dirs = new Set();
     let n = 0,
       again = 0,
       kept1 = true,
@@ -4245,7 +4296,16 @@
       mBusy = `Adding ${i + 1} of ${files.length}…`;
       $("mWait").textContent = mBusy;
       $("mEmpty").hidden = true;
-      if (songs.some((s) => s.file === f.name && s.blob.size === f.size)) {
+      const dir = (f.webkitRelativePath || "").split("/").slice(0, -1).join("/"),
+        twin = songs.filter((s) => s.file === f.name && s.blob.size === f.size),
+        had = twin.find((s) => !dir || s.dir === dir) || twin.find((s) => !s.dir);
+      if (dir) dirs.add(dir);
+      if (had) {
+        /* it was added on its own before: now it belongs to the folder */
+        if (dir && !had.dir) {
+          had.dir = dir;
+          await inDb(true, (o) => o.put(had)).catch(() => {});
+        }
         again++;
         continue;
       }
@@ -4258,6 +4318,7 @@
         id: Date.now().toString(36) + i.toString(36) + Math.random().toString(36).slice(2, 6),
         name: f.name.replace(/\.[^.]{1,5}$/, "").replace(/_+/g, " ").trim() || "Song",
         file: f.name,
+        dir,
         len,
         n: Date.now() + i / 1000,
         blob: f,
@@ -4275,6 +4336,8 @@
       n++;
     }
     mBusy = "";
+    const got = [...dirs].filter((d) => songs.some((s) => s.dir === d));
+    if (got.length) pickList(got.length === 1 ? got[0] : "", true);
     order2();
     drawMusic();
     navigator.storage?.persist?.().catch(() => {});
@@ -4294,31 +4357,57 @@
     const l = [...$("mFile").files];
     addSongs(l).finally(() => ($("mFile").value = ""));
   };
-  $("mAdd").onclick = $("mAdd1").onclick = () => $("mFile").click();
+  $("mDir").onchange = () => {
+    const all = [...$("mDir").files],
+      l = all
+        .filter((f) => !f.name.startsWith(".") && (/^audio\//.test(f.type) || /\.(mp3|m4a|m4b|m4p|aac|ogg|oga|opus|wav|flac|aiff?|wma)$/i.test(f.name)))
+        .sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true }));
+    if (!l.length) tell1("There are no music files in this folder.");
+    addSongs(l).finally(() => ($("mDir").value = ""));
+  };
+  /* a browser that cannot open folders only offers single songs */
+  const canDir = "webkitdirectory" in HTMLInputElement.prototype;
+  for (const b of document.querySelectorAll("[data-add]")) {
+    if (!canDir && b.dataset.add === "dir") b.hidden = true;
+    b.onclick = () => $(b.dataset.add === "dir" ? "mDir" : "mFile").click();
+  }
+  for (const x of document.querySelectorAll(".mpl"))
+    x.onclick = (v) => {
+      const k = v.target.closest("[data-l]")?.dataset.l;
+      if (k === undefined) return;
+      pickList(k);
+      [...x.children].find((b) => b.dataset.l === k)?.focus({ preventScroll: true });
+    };
+  function removeSongs(out, text) {
+    const was = songs,
+      list1 = mp.list;
+    if (out.some((s) => s.id === mUrlOf)) dropSong();
+    if (out.some((s) => s.id === mp.now)) mp.now = "";
+    songs = songs.filter((x) => !out.includes(x));
+    order2();
+    saveMp();
+    drawMusic();
+    /* the files themselves go only when Undo is no longer offered */
+    const gone = setTimeout(() => out.forEach((s) => inDb(true, (o) => o.delete(s.id)).catch(() => {})), 9000);
+    offerUndo(text, () => {
+      clearTimeout(gone);
+      songs = was.filter((x) => out.includes(x) || songs.includes(x)).concat(songs.filter((x) => !was.includes(x)));
+      out.forEach((s) => inDb(true, (o) => o.put(s)).catch(() => {}));
+      mp.list = list1;
+      order2();
+      saveMp();
+      drawMusic();
+    });
+  }
+  $("mDelAll").onclick = () => {
+    const l = songs.filter((s) => inList(s));
+    if (mp.list && mp.list !== LOOSE) removeSongs(l, `Folder removed from this app (${count1(l.length, "song")}).`);
+  };
   $("mList").onclick = (v) => {
     const id = v.target.closest("[data-s]")?.dataset.s;
     if (!id) return;
     if (!v.target.closest(".mdel")) return id === mUrlOf && !mu.paused ? pauseSong(true) : playSong(id);
-    const s = songs.find((x) => x.id === id),
-      was = songs;
-    if (mUrlOf === id) {
-      pauseSong();
-      mUrlOf = "";
-      mu.removeAttribute("src");
-    }
-    if (mp.now === id) mp.now = "";
-    songs = songs.filter((x) => x !== s);
-    order2();
-    drawMusic();
-    /* the file itself goes only when Undo is no longer offered */
-    const gone = setTimeout(() => inDb(true, (o) => o.delete(id)).catch(() => {}), 9000);
-    offerUndo("Song removed.", () => {
-      clearTimeout(gone);
-      songs = was.filter((x) => x === s || songs.includes(x)).concat(songs.filter((x) => !was.includes(x)));
-      inDb(true, (o) => o.put(s)).catch(() => {});
-      order2();
-      drawMusic();
-    });
+    removeSongs(songs.filter((x) => x.id === id), "Song removed.");
   };
   $("mSrc").onclick = (v) => {
     const b = v.target.closest("[data-src]");
