@@ -362,20 +362,27 @@
           <div class="master">
             <a class="up" href="#profile">‹ Profile</a>
             <h1 tabindex="-1">History</h1>
-            <p id="hEmpty" class="empty">No workouts yet. Finish a set and it is saved here by itself, with your reps and weight.</p>
+            <p id="hEmpty" class="empty">No workouts yet. Finish a set and it is saved here by itself, with your reps and weight.<br /><a href="#today">Go to Today</a></p>
             <div id="hSome">
-              <h2 class="sec">This week</h2>
-              <div id="hStats" class="stats"></div>
               <div id="hTabs" class="tabs t2" role="group" aria-label="What to show">
                 <button data-t="w"><b>Workouts</b></button><button data-t="x"><b>Exercises</b></button>
               </div>
+              <div id="hCard" class="wk">
+                <div class="mon">
+                  <button id="hPrev" class="line" aria-label="Month before">‹</button>
+                  <h2 id="hM" aria-live="polite"></h2>
+                  <button id="hNext" class="line" aria-label="Next month">›</button>
+                </div>
+                <div id="hCal" class="water"></div>
+                <div id="hStats" class="sum3"></div>
+                <p id="hHalf" class="tip">A day counts when half of its sets are done.</p>
+              </div>
               <ul id="hItems" class="list"></ul>
-              <button id="hMore" class="line">Show older workouts</button>
             </div>
           </div>
           <div class="stick detail">
             <button id="hBack" class="back">‹ History</button>
-            <p id="hNone" class="empty">Choose a workout or an exercise to see its sets.</p>
+            <p id="hNone" class="empty">No workouts in this month.</p>
             <div id="hBox" class="panel" hidden>
               <h1 id="hT" tabindex="-1"></h1>
               <div id="hBody"></div>
@@ -392,7 +399,7 @@
             <h2 class="sec">This week</h2>
             <div class="wk">
               <p><b id="wkN"></b><span id="wkT"></span></p>
-              <div id="wkD" role="img"></div>
+              <div id="wkD" class="water" role="img"></div>
             </div>
             <div class="doors">
               <a href="#history"><i class="sic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M4 16l5-5 4 3 7-8M20 11V6h-5" /></svg></i><span><b>History</b><small id="dHist"></small></span></a>

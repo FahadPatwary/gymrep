@@ -3477,11 +3477,13 @@
      log = workouts, oldest first: { d: day, n: plan day, name, a: start, z: end, s: sets }
      set = { i: exercise id, x: name, g: group, r: reps or q: seconds, w: weight in kg, t: time } */
   let hTab = "w",
-    hMax = 60;
+    hMon = 0, // first day of the month on show, 0 = the month of the last workout
+    hSeen = "", // the workout the month was last moved to
+    hHtml = "",
+    hTrail = []; // pages opened from inside another page of History, for the back button
   const amount = (s) => (s.q ? (s.q < 60 ? s.q + " sec" : mmss(s.q) + " min") : s.r + (s.r === 1 ? " rep" : " reps")),
     setText = (s) => (s.w ? `${s.r} × ${fmtW(s.w)}` : amount(s)),
     lifted = (l) => l.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0),
-    bigW = (kg) => Math.round(shown(kg)).toLocaleString("en") + " " + unit,
     dateText = (t, o = { weekday: "short", day: "numeric", month: "short" }) => new Date(t).toLocaleDateString("en", o),
     count1 = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`,
     minutes = (w) => Math.max(1, Math.round((w.z - w.a) / 60000)),
@@ -3492,76 +3494,165 @@
   const validSub = (s) =>
     s.startsWith("w/") ? !!findW(s.slice(2)) : s.startsWith("x/") && sessions(s.slice(2)).length > 0;
 
+  /* better = more weight, or the same weight with more reps or seconds */
+  const beats = (s, b) => (s.w || 0) > (b.w || 0) || ((s.w || 0) === (b.w || 0) && (s.q || s.r || 0) > (b.q || b.r || 0));
+  /* new bests: for each workout, the exercises that went better than ever before. A first time is not a best */
+  function newBests() {
+    const best = {},
+      out = new Map();
+    for (const w of log) {
+      const now = {};
+      for (const s of w.s) if (!now[s.i] || beats(s, now[s.i])) now[s.i] = s;
+      out.set(w.a, new Set(Object.keys(now).filter((i) => best[i] && beats(now[i], best[i]))));
+      for (const i in now) if (!best[i] || beats(now[i], best[i])) best[i] = now[i];
+    }
+    return out;
+  }
+  const monthOf = (t, n = 0) => {
+      const d = new Date(t);
+      return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime();
+    },
+    inMonth = () => log.filter((w) => monthOf(w.a) === hMon),
+    long1 = (min) => (min < 60 ? `${min}\u00a0min` : `${Math.floor(min / 60)}\u00a0h${min % 60 ? ` ${min % 60}\u00a0min` : ""}`),
+    /* a wide screen has room for one from the start: the last workout of the month, or the last exercise */
+    hNow = () => {
+      if (sub || !wide.matches || !log.length) return sub;
+      const w = hTab === "w" ? inMonth().at(-1) : log.at(-1);
+      return !w ? "" : hTab === "w" ? "w/" + w.a : "x/" + w.s.at(-1).i;
+    };
+
   function historyPage() {
     const none = !log.length;
     $("hEmpty").hidden = !none;
     $("hSome").hidden = none;
-    /* this week, from Monday */
-    const mon = new Date();
-    mon.setHours(0, 0, 0, 0);
-    mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-    const week = log.filter((w) => w.a >= mon.getTime()),
-      ws = week.flatMap((w) => w.s);
-    $("hStats").innerHTML = [
-      [week.length, week.length === 1 ? "workout" : "workouts"],
-      [ws.length, ws.length === 1 ? "set" : "sets"],
-      [Math.round(shown(lifted(ws))).toLocaleString("en"), unit + " lifted"],
-    ]
-      .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`)
-      .join("");
+    if (!none) {
+      /* the calendar follows the workout that is opened */
+      if (sub[0] === "w" && sub !== hSeen) hMon = monthOf(findW(sub.slice(2)).a);
+      hSeen = sub;
+      const first = monthOf(log[0].a),
+        end = Math.max(monthOf(Date.now()), monthOf(log.at(-1).a));
+      if (!hMon || hMon < first || hMon > end) hMon = monthOf(log.at(-1).a);
+      $("hPrev").disabled = hMon <= first;
+      $("hNext").disabled = hMon >= end;
+      calendar();
+    }
     for (const b of $("hTabs").children) b.setAttribute("aria-pressed", b.dataset.t === hTab);
-    $("hItems").innerHTML = hTab === "w" ? workoutRows() : exerciseRows();
-    $("hMore").hidden = hTab !== "w" || log.length <= hMax;
+    $("hCard").hidden = hTab !== "w";
+    $("hItems").innerHTML = none ? "" : hTab === "w" ? workoutRows() : exerciseRows();
     detail();
   }
-  function workoutRows() {
-    let month = "",
-      h = "";
-    for (const w of log.slice(-hMax).reverse()) {
-      const m = dateText(w.a, { month: "long", year: "numeric" }),
-        kg = lifted(w.s);
-      if (m !== month) h += `${month ? "</ul></li>" : ""}<li class="grp"><div class="g"><h3>${m}</h3></div><ul>`;
-      month = m;
-      h += `<li class="${sub === "w/" + w.a ? "on" : ""}"><button class="pick chev" data-h="w/${w.a}"><span class="date"><b>${new Date(w.a).getDate()}</b>${dateText(w.a, { weekday: "short" })}</span><span><b>${esc(w.name)}</b>${count1(w.s.length, "set")}, ${minutes(w)} min${kg ? ", " + bigW(kg) : ""}</span></button></li>`;
+  /* one month: every training day is a glass of water, as on Profile. Tap a day to open its workout */
+  function calendar() {
+    const l = inMonth(),
+      did = dayShares(l),
+      of = {},
+      d = new Date(hMon),
+      gap = (d.getDay() + 6) % 7,
+      days = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    for (const w of l) of[dayKey(new Date(w.a))] = w;
+    let h = [...Array(7)].map((_, i) => `<b class="wd" aria-hidden="true">${dateText(new Date(2024, 0, 1 + i), { weekday: "short" })}</b>`).join("");
+    for (let i = 1; i <= days; i++) {
+      const t = new Date(d.getFullYear(), d.getMonth(), i),
+        k = dayKey(t),
+        w = of[k],
+        c = (k === dayKey() ? "tdy" : t > Date.now() ? "next" : "") + (w ? " did" : ""),
+        at = i === 1 ? ` style="grid-column-start:${gap + 1}"` : "";
+      h += w
+        ? `<button class="${c}"${at} data-h="w/${w.a}" aria-label="${dateText(t, { weekday: "long", day: "numeric", month: "long" })}, ${esc(w.name)}, ${Math.round(100 * did[k])} percent done">${glass(i, did[k], 0)}</button>`
+        : `<span class="${c}"${at}>${glass(i, 0, 0)}</span>`;
     }
-    return h + (h ? "</ul></li>" : "");
+    /* drawn again only when something changed, so the water does not jump */
+    if (h !== hHtml) $("hCal").innerHTML = hHtml = h;
+    $("hM").textContent = dateText(hMon, { month: "long", year: "numeric" });
+    const n = Object.values(did).filter((r) => r >= 0.5).length,
+      kg = l.reduce((a, w) => a + lifted(w.s), 0);
+    $("hStats").innerHTML = [
+      [n, n === 1 ? "day trained" : "days trained"],
+      [long1(l.reduce((a, w) => a + minutes(w), 0)), "in the gym"],
+      [Math.round(shown(kg)).toLocaleString("en"), unit + " lifted"],
+    ]
+      .map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`)
+      .join("");
+    $("hHalf").hidden = n === Object.keys(did).length;
   }
-  function exerciseRows() {
-    const m = new Map();
-    for (const w of log)
-      for (const s of w.s) {
-        const o = m.get(s.i) || { best: 0 };
-        m.set(s.i, { x: s.x, g: s.g, i: s.i, t: s.t, best: Math.max(o.best, s.w || 0) });
-      }
-    const l = [...m.values()].sort((a, b) => b.t - a.t);
+  function workoutRows() {
+    const now = hNow(),
+      nb = newBests(),
+      l = inMonth().reverse();
+    if (!l.length) return '<li class="empty">No workouts in this month.</li>';
     return `<li class="grp"><ul>${l
-      .map(
-        (o) =>
-          `<li class="${sub === "x/" + o.i ? "on" : ""}"><button class="pick chev" data-h="${esc("x/" + o.i)}"><span class="pic">${picOf(o.x, o.g)}</span><span><b>${esc(o.x)}</b>${o.best ? `Best ${fmtW(o.best)}, last` : "Last"} ${dateText(o.t, { day: "numeric", month: "short" })}</span></button></li>`,
-      )
+      .map((w) => {
+        const b = nb.get(w.a).size;
+        return `<li class="${now === "w/" + w.a ? "on" : ""}"><button class="pick chev" data-h="w/${w.a}"><span class="date"><b>${new Date(w.a).getDate()}</b>${dateText(w.a, { weekday: "short" })}</span><span><b>${esc(w.name)}</b><span class="sb">${count1(w.s.length, "set")}, ${long1(minutes(w))}${b ? `<em class="nbest">${count1(b, "new best")}</em>` : ""}</span></span></button></li>`;
+      })
       .join("")}</ul></li>`;
   }
+  /* sorted by muscle, the one trained last comes first */
+  function exerciseRows() {
+    const now = hNow(),
+      m = new Map(),
+      gs = new Map();
+    for (const w of log)
+      for (const s of w.s) {
+        const o = m.get(s.i) || { first: w.a, best: s, days: new Map() },
+          top = o.days.get(w.a);
+        if (!top || beats(s, top)) o.days.set(w.a, s);
+        m.set(s.i, { ...o, x: s.x, g: s.g, i: s.i, t: w.a, best: beats(s, o.best) ? s : o.best });
+      }
+    for (const o of [...m.values()].sort((a, b) => b.t - a.t)) gs.set(o.g, [...(gs.get(o.g) || []), o]);
+    return [...gs]
+      .map(
+        ([g, l]) =>
+          `<li class="grp"><div class="g"><h3>${esc(g)}</h3></div><ul>${l
+            .map((o) => {
+              const d = [...o.days.values()],
+                up = gain(d[0], d.at(-1));
+              return `<li class="${now === "x/" + o.i ? "on" : ""}"><button class="pick chev" data-h="${esc("x/" + o.i)}"><span class="pic">${picOf(o.x, o.g)}</span><span><b>${esc(o.x)}</b>${up ? `${up} since ${dateText(o.first, { day: "numeric", month: "short" })}` : "Last " + dateText(o.t, { day: "numeric", month: "short" })}</span><span class="bv">${o.best.w ? fmtW(o.best.w) : amount(o.best)}</span></button></li>`;
+            })
+            .join("")}</ul></li>`,
+      )
+      .join("");
+  }
+  /* how much better the second set is, as text. Nothing when it is not better */
+  function gain(a, b) {
+    const v = round1(shown(b.w || 0) - shown(a.w || 0));
+    if (v) return v > 0 ? `+${v} ${unit}` : "";
+    const n = (b.q || b.r || 0) - (a.q || a.r || 0);
+    return n > 0 && !a.q === !b.q ? "+" + amount(b.q ? { q: n } : { r: n }) : "";
+  }
+  /* 10, 9, 8 × 40 kg: the weight is written once when it stays the same */
+  const setsText = (l) =>
+    l.length > 1 && l[0].w && l.every((s) => s.w === l[0].w)
+      ? `<span class="nb">${l.map((s) => s.r).join(", ")} × ${fmtW(l[0].w)}</span>`
+      : l.map((s) => `<span class="nb">${setText(s)}</span>`).join(", ");
   /* the chart on the open page (History or Profile): its points, and a goal line if there is one */
   let chartOf = null,
     chartGoal = null;
   function detail() {
     chartOf = chartGoal = null;
-    $("hNone").hidden = !!sub;
-    $("hBox").hidden = !sub;
-    if (!sub) return;
-    const id = sub.slice(2);
-    if (sub[0] === "w") {
+    const now = hNow();
+    while (hTrail.length && hTrail.at(-1).at !== sub) hTrail.pop();
+    const from = hTrail.at(-1)?.from;
+    $("hBack").textContent = "‹ " + (!from ? "History" : from[0] === "w" ? "Workout" : "Exercise");
+    $("hBack").classList.toggle("inner", !!from);
+    $("hNone").hidden = !!now || !log.length;
+    $("hBox").hidden = !now;
+    if (!now) return;
+    const id = now.slice(2);
+    if (now[0] === "w") {
       const w = findW(id),
         kg = lifted(w.s),
+        nb = newBests().get(w.a),
+        want = w.pl && dayPart(w),
         by = new Map();
       w.s.forEach((s, i) => by.set(s.i, [...(by.get(s.i) || []), [s, i]]));
       $("hT").textContent = w.name;
       $("hBody").innerHTML =
-        `<p class="soft">${dateText(w.a, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p><p class="soft">${count1(w.s.length, "set")}, ${minutes(w)} min${kg ? `, ${bigW(kg)} lifted` : ""}</p><p class="tip">Tap a set to correct it.</p>` +
+        `<p class="soft">${dateText(w.a, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p><div class="stats sum3"><div><b>${want ? `${want[0]} of ${want[1]}` : w.s.length}</b><span>${!want && w.s.length === 1 ? "set" : "sets"}</span></div><div><b>${long1(minutes(w))}</b><span>time</span></div>${kg ? `<div><b>${Math.round(shown(kg)).toLocaleString("en")}</b><span>${unit} lifted</span></div>` : ""}</div><p class="tip">Tap a set to correct it. Tap an exercise to see its progress.</p>` +
         [...by.values()]
           .map(
             (l) =>
-              `<div class="hx"><span class="pic">${picOf(l[0][0].x, l[0][0].g)}</span><div><b>${esc(l[0][0].x)}</b><div class="row">${l.map(([s, i]) => `<button class="line chip" data-s="${i}">${setText(s)}</button>`).join("")}</div></div></div>`,
+              `<div class="hx"><button class="pick chev" data-h="${esc("x/" + l[0][0].i)}"><span class="pic">${picOf(l[0][0].x, l[0][0].g)}</span><span><b>${esc(l[0][0].x)}</b>${nb.has(l[0][0].i) ? '<em class="nbest">New best</em>' : count1(l.length, "set")}</span></button><div class="row">${l.map(([s, i]) => `<button class="line chip" data-s="${i}">${setText(s)}</button>`).join("")}</div></div>`,
           )
           .join("") +
         '<button id="hDel" class="quiet">Delete this workout</button>';
@@ -3574,17 +3665,19 @@
       val = (s) => (weighted ? s.w || 0 : s.q || s.r || 0),
       top = (w) => w.s.reduce((a, s) => (val(s) > val(a) || (val(s) === val(a) && (s.r || 0) > (a.r || 0)) ? s : a)),
       tops = l.map((w) => ({ a: w.a, s: top(w) })),
-      best = tops.reduce((a, w) => (val(w.s) > val(a.s) ? w : a)),
+      best = tops.reduce((a, w) => (beats(w.s, a.s) ? w : a)),
+      up = gain(tops[0].s, tops.at(-1).s),
       shownVal = (s) => (weighted ? Math.round(shown(val(s)) * 10) / 10 : val(s));
     $("hT").textContent = last.x;
     $("hBody").innerHTML =
-      `<div class="stats two2"><div><b>${setText(best.s)}</b><span>Best set, ${dateText(best.a, { day: "numeric", month: "short" })}</span></div><div><b>${setText(tops.at(-1).s)}</b><span>Last workout</span></div></div>` +
+      `<div class="stats two2"><div><b>${setText(best.s)}</b><span>Best set, ${dateText(best.a, { day: "numeric", month: "short" })}</span></div><div><b>${setText(tops.at(-1).s)}</b><span>Last, ${dateText(tops.at(-1).a, { day: "numeric", month: "short" })}</span></div></div>` +
+      (up ? `<p class="upto"><b>${up}</b> since your first workout, ${dateText(tops[0].a, { day: "numeric", month: "short" })}</p>` : "") +
       (tops.length > 1
         ? `<h3 class="ct">${weighted ? "Heaviest weight each workout, " + unit : secs1 ? "Longest set each workout, seconds" : "Most reps in a set, each workout"}</h3><div class="chart"></div>`
         : '<p class="tip">Do this exercise in one more workout to see your progress line.</p>') +
-      `<h3 class="ct">All workouts</h3><ul class="plain">${[...l]
+      `<h3 class="ct">All workouts</h3><ul class="vals">${[...l]
         .reverse()
-        .map((w) => `<li><b>${dateText(w.a)}</b><span>${w.s.map((s) => `<span class="nb">${setText(s)}</span>`).join(", ")}</span></li>`)
+        .map((w) => `<li><button class="pick chev" data-h="w/${w.a}"><span><b>${dateText(w.a)}${w.a === best.a && l.length > 1 ? '<em class="nbest">Best</em>' : ""}</b>${setsText(w.s)}</span></button></li>`)
         .join("")}</ul>`;
     if (tops.length > 1) {
       chartOf = tops.map((w) => ({ a: w.a, v: shownVal(w.s), text: setText(w.s) }));
@@ -3662,24 +3755,40 @@
     hTab = b.dataset.t;
     historyPage();
   };
-  $("hItems").onclick = (v) => {
+  const hOpen = (s) => go("history/" + encodeURIComponent(s));
+  $("hItems").onclick = $("hCal").onclick = (v) => {
     const b = v.target.closest("[data-h]");
-    if (b) go("history/" + encodeURIComponent(b.dataset.h));
+    if (b) hOpen(b.dataset.h);
   };
-  $("hMore").onclick = () => {
-    hMax += 60;
-    historyPage();
+  /* another month: on a wide screen its last workout is shown beside it */
+  const hStep = (n) => () => {
+    hMon = monthOf(hMon, n);
+    if (sub) go("history");
+    else historyPage();
   };
-  $("hBack").onclick = () => go("history");
+  $("hPrev").onclick = hStep(-1);
+  $("hNext").onclick = hStep(1);
+  $("hBack").onclick = () => {
+    const from = hTrail.pop()?.from;
+    if (from && validSub(from)) hOpen(from);
+    else go("history");
+  };
   $("hBody").onclick = (v) => {
-    const b = v.target.closest("[data-s]"),
-      w = sub[0] === "w" && findW(sub.slice(2));
+    const to = v.target.closest("[data-h]")?.dataset.h,
+      b = v.target.closest("[data-s]"),
+      now = hNow(),
+      w = now[0] === "w" && findW(now.slice(2));
+    if (to) {
+      hTrail.push({ at: to, from: now });
+      return hOpen(to);
+    }
     if (!w) return;
     if (b) return fixSet(w, +b.dataset.s);
     if (v.target.id === "hDel" && confirm("Delete this workout from your history? This cannot be undone.")) {
       log = log.filter((x) => x !== w);
       saveLog();
       go("history");
+      if (!sub) historyPage();
       tell1("Workout deleted.");
     }
   };
@@ -3710,7 +3819,7 @@
     const done1 = (t) => {
       $("sd").close();
       saveLog();
-      if (w.s.length) historyPage();
+      if (w.s.length || !sub) historyPage();
       draw();
       tell1(t);
     };
@@ -3861,18 +3970,29 @@
     const of = planOf(w.n).reduce((a, x) => a + x.sets, 0) || w.s.length;
     return [Math.min(of, w.s.length), of];
   }
+  /* how full each day is, 0 to 1. Two workouts on one day are added */
+  function dayShares(l) {
+    const did = {};
+    for (const w of l) {
+      const [a, b] = dayPart(w),
+        k = dayKey(new Date(w.a));
+      if (a) did[k] = Math.min(1, (did[k] || 0) + a / b);
+    }
+    return did;
+  }
+  const wave = '<svg viewBox="0 0 96 60" preserveAspectRatio="none"><path d="M0 3.6Q12 -3.6 24 3.6T48 3.6T72 3.6T96 3.6V60H0z" /></svg>';
+  /* a round glass with a number or a check mark, filled to the share r after a wait of ms */
+  function glass(mark, r, ms) {
+    r = r && Math.max(0.1, r);
+    return `<i${r ? ` style="--y1:${(100 - 116 * r).toFixed(1)}%;--y2:${(100 * (1 - r)).toFixed(1)}%;--d:${ms}ms"` : ""}><b>${mark}</b>${r ? `<em>${wave}${wave}</em><b class="wet">${mark}</b>` : ""}</i>`;
+  }
   /* Monday to Sunday: each day is a glass of water. It fills with the sets done, and counts from half of them */
   let weekHtml = "";
   function weekStrip() {
     const mon = new Date();
     mon.setHours(12, 0, 0, 0);
     mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
-    const did = {};
-    for (const w of log.slice(-60)) {
-      const [a, b] = dayPart(w),
-        k = dayKey(new Date(w.a));
-      if (a) did[k] = Math.min(1, (did[k] || 0) + a / b);
-    }
+    const did = dayShares(log.slice(-60));
     const days = [...Array(7)].map((_, i) => {
         const t = new Date(mon);
         t.setDate(mon.getDate() + i);
@@ -3885,12 +4005,10 @@
       half = Math.ceil(now1[1] / 2);
     $("wkN").textContent = n || days.some((d) => d.r) ? `${count1(n, "day")} trained` : "No training yet";
     $("wkT").textContent = now1[0] ? `Today: ${now1[0]} of ${now1[1]} sets. ${now1[0] < half ? `Counts from ${half}.` : now1[0] < now1[1] ? "Well done, it counts!" : "All done!"}` : last ? `Last: ${last.name}, ${shortDay(dayKey(new Date(last.a)))}` : "Your training days will show here.";
-    const wave = '<svg viewBox="0 0 96 60" preserveAspectRatio="none"><path d="M0 3.6Q12 -3.6 24 3.6T48 3.6T72 3.6T96 3.6V60H0z" /></svg>',
-      html = days
+    const html = days
         .map((d, i) => {
-          const mark = d.on ? '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4 4L18.5 8" /></svg>' : d.t.getDate(),
-            r = d.r && Math.max(0.1, d.r);
-          return `<span class="${d.on ? "did" : ""}${d.k === dayKey() ? " tdy" : ""}${d.k > dayKey() ? " next" : ""}"><i${r ? ` style="--y1:${(100 - 116 * r).toFixed(1)}%;--y2:${(100 * (1 - r)).toFixed(1)}%;--d:${i * 80}ms"` : ""}><b>${mark}</b>${r ? `<em>${wave}${wave}</em><b class="wet">${mark}</b>` : ""}</i>${dateText(d.t, { weekday: "short" })}</span>`;
+          const mark = d.on ? '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4 4L18.5 8" /></svg>' : d.t.getDate();
+          return `<span class="${d.on ? "did" : ""}${d.k === dayKey() ? " tdy" : ""}${d.k > dayKey() ? " next" : ""}">${glass(mark, d.r, i * 80)}${dateText(d.t, { weekday: "short" })}</span>`;
         })
         .join("");
     /* drawn again only when something changed, so the water does not jump */
