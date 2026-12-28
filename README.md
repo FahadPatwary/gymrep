@@ -1,60 +1,112 @@
-# Gym rep coach
+<p align="center">
+  <a href="https://gymrep.fahadpatwary.com/"><img src="docs/banner.png" alt="Gym rep coach: today's plan, a set in progress and a moving exercise example on three phones" width="100%"></a>
+</p>
 
-A gym timer that counts your reps and tells you when to lower, hold and lift. It runs in the browser and works with no internet after the first visit.
+<p align="center">
+  <a href="https://gymrep.fahadpatwary.com/"><img src="https://img.shields.io/badge/Open_the_app-ffcb1f?style=for-the-badge" alt="Open the app" height="40"></a>
+</p>
 
-**Open the app:** https://gymrep.fahadpatwary.com/
+<p align="center">
+  Free to use. No account. No app store. Works offline.
+</p>
 
-## What it does
+---
 
-- **Leads your sets.** A voice counts each rep, the hold and the rest. Choose from four voices, or tap to count yourself.
-- **Your own plan.** One to seven training days, built from a list of 224 exercises, your own exercises, or a pasted text plan.
-- **Shows how.** Tap **?** next to an exercise for a moving example with three short steps.
-- **Cardio timer.** A full-screen countdown you can read from the treadmill.
-- **Music.** Play your own music files, or keep your music app running behind the coach.
-- **History and body measurements.** Weights, past workouts and progress charts.
+## Why this app?
 
-## Put it on your phone
+Counting reps, holding the weight and timing the rest is a lot to think about in the gym. **Gym rep coach does the counting for you.** A voice tells you when to lower, hold, lift and rest. You just train.
 
-- **iPhone:** open the link in Safari, tap Share, then **Add to Home Screen**.
-- **Android:** open the link in Chrome, open the menu, then tap **Install app** or **Add to Home screen**.
+## See it
 
-The first visit downloads about 12 MB, most of it the voices.
+<table>
+  <tr>
+    <th width="25%">Learn the move</th>
+    <th width="25%">Read the timer</th>
+    <th width="25%">Make your plan</th>
+    <th width="25%">See your progress</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/example.png" alt="Moving example of the lat pulldown with three steps" width="100%"></td>
+    <td align="center"><img src="docs/timer.png" alt="Full-screen cardio timer" width="100%"></td>
+    <td align="center"><img src="docs/plan.png" alt="Training plan for day 1" width="100%"></td>
+    <td align="center"><img src="docs/progress.png" alt="Chart of the weights lifted for one exercise" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top">Tap <b>?</b> to see how an exercise is done.</td>
+    <td align="center" valign="top">Big numbers you can read from the treadmill.</td>
+    <td align="center" valign="top">Plan 1 to 7 training days.</td>
+    <td align="center" valign="top">Watch your weights go up.</td>
+  </tr>
+</table>
 
-## Your data
+<sub>The progress picture shows sample data.</sub>
 
-Your plan, history, measurements and music stay in your browser on your device. There is no account and no tracking. Clearing the browser's data for this site deletes them.
+## What can it do?
 
-## How this was made
+- **Count your reps.** Pick one of four voices, or tap to count yourself.
+- **Time your rest.** You always see how long is left before the next set.
+- **Show you how.** Every exercise in the list has a moving example with three short steps.
+- **Follow your plan.** Choose from 224 exercises, add your own, or paste a plan as text.
+- **Play with your music.** Use songs from your phone, or let the coach speak over your music app.
+- **Remember your work.** Save your weights, workouts and body measurements.
 
-I designed this app for my own gym training, with the aim of making it useful for everyone later. I set the goals, decided the features, reviewed each version and directed the changes. Most of the code was written with Claude Code, an AI coding assistant.
+## How to start
 
-Some of the decisions I made along the way:
+1. Open **[gymrep.fahadpatwary.com](https://gymrep.fahadpatwary.com/)** on your phone.
+2. Add it to your home screen:
+   - **iPhone:** in Safari, tap **Share**, then **Add to Home Screen**.
+   - **Android:** in Chrome, open the menu, then tap **Install app** or **Add to Home screen**.
+3. Tap **Start workout**.
 
-- **Offline first.** The app has to keep working in a gym with no internet.
-- **Easy to understand.** I turned down early designs that had too many colours or put everything on one long page. The app now has separate pages and one accent colour.
-- **Fast planning.** Building a plan has to be quick for a trainee and for a trainer, so I asked for a simpler way to add exercises.
-- **Help during the workout.** I asked for realistic voices, moving examples for each exercise, and a full-screen timer for cardio machines.
-- **Music without extra work.** Adding songs one by one took too long, so I chose to let the coach speak over the user's own music app.
+The first visit downloads about 12 MB. After that, the app works with no internet.
 
-## For developers
+## Is my data safe?
 
-Plain HTML, CSS and JavaScript, with no build step and no dependencies. Serve the folder with any static web server:
+Your plan, workouts, measurements and songs stay on your own phone. There is no account and no tracking.
 
-```
+> [!IMPORTANT]
+> If you clear your browser data for this site, your plan and history are deleted too.
+
+## How I made it
+
+I designed this app for my own gym training. Later, I want it to be useful for everyone. I set the goals, chose the features, checked each version and decided what to change. Most of the code was written with **Claude Code**, an AI coding assistant.
+
+Some choices I made:
+
+| I wanted | So the app |
+|---|---|
+| To train in a gym with no internet | Works offline |
+| A screen that is easy to understand | Has separate pages and one main colour. I said no to early designs that were too colourful or too long |
+| To build a plan quickly | Has a simple way to add many exercises at once |
+| Help while I train | Has real-sounding voices, moving examples and a full-screen timer |
+| Music without adding songs one by one | Lets the coach speak over my own music app |
+
+<details>
+<summary><b>For developers</b></summary>
+
+<br>
+
+The app is plain HTML, CSS and JavaScript. It has no framework, no build step and no packages to install. To run it on your computer:
+
+```bash
+git clone https://github.com/FahadPatwary/gymrep.git
+cd gymrep
 npx serve
 ```
 
-| File | What is in it |
+| File | What it does |
 |---|---|
-| `index.html`, `app.css`, `app.js` | The app |
-| `library.js` | The exercise list |
+| `index.html`, `app.css`, `app.js` | The app itself |
+| `library.js` | The list of exercises |
 | `moves.js`, `art.js` | The moving examples and small pictures |
 | `voices/` | The recorded voices |
-| `sw.js` | Offline storage |
+| `sw.js` | Makes the app work offline |
 
-After changing any file, raise `VERSION` in `sw.js`, or phones keep the old version. Raise `VOICE_VERSION` only when a file in `voices/` changes.
+**Changed a file?** Raise `VERSION` in `sw.js`, or phones will keep the old version. Raise `VOICE_VERSION` only when you change a file in `voices/`.
 
-## Credits
+</details>
 
-- Fonts: [Barlow](https://github.com/jpt/barlow) by Jeremy Tribby, SIL Open Font License ([fonts/OFL.txt](fonts/OFL.txt))
-- Voices: made with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache License 2.0
+## Thanks to
+
+- [Barlow](https://github.com/jpt/barlow), the font by Jeremy Tribby ([SIL Open Font License](fonts/OFL.txt))
+- [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), the tool that made the voices (Apache License 2.0)
