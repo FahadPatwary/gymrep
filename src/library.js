@@ -236,5 +236,19 @@ Plate pinch | still 30 | | |`,
   );
   /* names one person made up for their own plan: they stay in that plan, but nobody else is offered them */
   const PRIVATE = ["Normal walking", "Kickback"];
-  return { list, more: MORE, own: PRIVATE };
+  /* The usual seconds for one rep: [lower, hold, lift]. There is no fixed world standard for each exercise. These follow
+     the ACSM advice for most lifters (1 to 2 seconds up, 1 to 2 seconds down; Med Sci Sports Exerc 2009) and the review by
+     Wilk et al. (Sports Med 2021), which favours lowering more slowly than lifting. The first line that fits the name counts. */
+  const SPEEDS = [
+    [/swing|jump squat/, [1, 0, 1]] /* fast on purpose */,
+    [/push press|thruster/, [2, 0, 1]],
+    [/nordic/, [3, 0, 1]],
+    [/romanian|\brdl\b|good morning/, [3, 1, 1]],
+    [/deadlift|rack pull/, [2, 1, 2]] /* heavy, from the floor */,
+    [/calf|hip thrust|bridge|tibialis|superman|back extension/, [2, 2, 1]] /* short way: squeeze at the top */,
+    [/hanging|captain|crunch|sit.?up|\bleg raise/, [2, 1, 1]],
+    [/curl|extension|raise|fly|flye|pec deck|kickback|crusher|push.?down|abduction|adduction|rotation|pullover|straight.arm|crossover|shrug/, [3, 1, 1]] /* one joint, light weight */,
+  ];
+  const speed = (name) => (SPEEDS.find((s) => s[0].test(String(name).toLowerCase())) || [0, [2, 1, 1]])[1];
+  return { list, more: MORE, own: PRIVATE, speed };
 })();
