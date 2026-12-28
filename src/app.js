@@ -663,6 +663,25 @@
       localStorage.setItem(GUIDE, on ? "2" : "1");
     } catch {}
   }
+  /* the look: light, dark or "" (as the device), and the theme color. index.html sets it again at every start */
+  const LOOK = "rep-coach-look",
+    root = document.documentElement;
+  let accent = root.dataset.accent || "yellow",
+    lookM = "";
+  try {
+    lookM = JSON.parse(localStorage.getItem(LOOK))?.m || "";
+  } catch {}
+  function setLook(m, t) {
+    lookM = m;
+    accent = t;
+    m ? (root.dataset.theme = m) : delete root.dataset.theme;
+    t === "yellow" ? delete root.dataset.accent : (root.dataset.accent = t);
+    try {
+      localStorage.setItem(LOOK, JSON.stringify({ m, t: t === "yellow" ? "" : t }));
+    } catch {}
+    settingsPage();
+    draw();
+  }
   const teaching = (e, k) => teach && !timed(e) && !run?.paused && !run?.q[run.i].tap && /^(down|hold|up)$/.test(k);
   function tell(e, p, k, fin) {
     if (run?.paused) return "Tap Resume when you are ready to carry on.";
@@ -741,7 +760,7 @@
       nameIt = teaching(e, k);
     if (nameIt) taught = true;
     else if (taught && (k === "rest" || k === "idle")) teachColours(false);
-    set("hint", nameIt ? { down: "Dark: ", hold: "Red: ", up: "Yellow: " }[k] + t1[0].toLowerCase() + t1.slice(1) : t1);
+    set("hint", nameIt ? { down: "Dark: ", hold: "Red: ", up: accent[0].toUpperCase() + accent.slice(1) + ": " }[k] + t1[0].toLowerCase() + t1.slice(1) : t1);
     $("hint").className = nameIt ? "teach" : "";
     set(
       "word",
@@ -1576,8 +1595,10 @@
     else if (p.k === "ready" || (p.rep === 1 && !timed(ex()))) stop();
     else skip();
   }
-  $("chg").onclick = () => {
-    chg = { 0: 30, 30: 60, 60: 90 }[chg] || 0;
+  $("chg").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (!b) return;
+    chg = +b.dataset.v;
     save();
     list();
   };
@@ -3291,6 +3312,7 @@
      { x, y, w, h, c } is a filled box; { x, y, t, s, c, b, w } is text with size, color, bold and the most width it may use. */
   function planSheets(days) {
     const INK = "#18181a",
+      inkY = getComputedStyle(root).getPropertyValue("--y").trim(),
       SOFT = "#5b5b60",
       LINE = "#dcdcde",
       L = 48,
@@ -3304,8 +3326,8 @@
       const sheet = (more) => {
         pages.push((p = []));
         box(0, 0, 595, 92, "#1c1c1f");
-        box(L, 88, 40, 4, "#ffcb1f");
-        text(L, 36, `DAY ${d.k}${more ? ", CONTINUED" : ""}`, 12, "#ffcb1f", 400, 1);
+        box(L, 88, 40, 4, inkY);
+        text(L, 36, `DAY ${d.k}${more ? ", CONTINUED" : ""}`, 12, inkY, 400, 1);
         text(L, 66, d.name, 25, "#ffffff", R - L, 1);
         ["Exercise", "Sets", "Reps or time", "Rest", "Weight"].forEach((t, i) => text(COL[i], 118, t, 9.5, SOFT, 90));
         box(L, 126, R - L, 1, INK);
@@ -3700,8 +3722,10 @@
     $("wdN").select();
   };
   $("wdX").onclick = () => $("wd").close();
-  $("unit").onclick = () => {
-    unit = unit === "kg" ? "lb" : "kg";
+  $("unit").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (!b) return;
+    unit = b.dataset.v;
     save();
     list();
     draw();
@@ -3994,8 +4018,10 @@
       });
   };
   $("bdX").onclick = () => $("bd").close();
-  $("lenU").onclick = () => {
-    lenIs = lenIs === "cm" ? "in" : "cm";
+  $("lenU").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (!b) return;
+    lenIs = b.dataset.v;
     save();
     list();
   };
@@ -4323,7 +4349,7 @@
   }
   /* the two buttons on the Profile page */
   function drawDoors() {
-    for (const x of document.querySelectorAll('.mode[data-m="ear"] span')) x.textContent = "A voice leads the whole workout. " + (ownApp() ? "Keep this app open and the screen on." : "Keep your phone in your pocket.");
+    for (const x of document.querySelectorAll('.mode[data-m="ear"] .tx span')) x.textContent = "A voice leads. " + (ownApp() ? "Keep this app open and the screen on." : "Phone in your pocket.");
     $("dHist").textContent = log.length ? count1(log.length, "workout") : "No workouts yet";
     $("dMus").textContent = ownApp() ? "My music app" : songs.length ? count1(songs.length, "song") : "Add your songs";
   }
@@ -4579,18 +4605,19 @@
 
   /* ---------- SETTINGS PAGE ---------- */
   function settingsPage() {
-    const opt = (i, name, t) => {
-      $(i).textContent = t;
-      $(i).setAttribute("aria-label", name + ": " + t);
+    const pick = (i, now) => {
+      for (const b of $(i).children) b.setAttribute("aria-pressed", b.dataset.v === String(now));
     };
     $("ndN").textContent = nd;
     $("ndDown").disabled = nd < 2;
     $("ndUp").disabled = nd > 6;
-    opt("snd", "Beeps", snd ? "On" : "Off");
-    opt("unit", "Weight unit", unit);
-    opt("lenU", "Body measurement unit", lenIs === "cm" ? "cm" : "inches");
-    opt("voice", "Voice", voice ? "On" : "Off");
-    opt("chg", "Time to change machine", chg ? chg + " sec" : "None");
+    $("snd").setAttribute("aria-checked", !!snd);
+    $("voice").setAttribute("aria-checked", !!voice);
+    pick("unit", unit);
+    pick("lenU", lenIs);
+    pick("chg", chg);
+    pick("lookM", lookM);
+    pick("acc", accent);
     $("who").innerHTML = VOICES.map(
       ([id, name, about]) =>
         `<button data-w="${id}" aria-pressed="${id === who}"><b>${name}</b><span>${about}</span></button>`,
@@ -4607,6 +4634,14 @@
       list();
       draw();
     };
+  $("lookM").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (b) setLook(b.dataset.v, accent);
+  };
+  $("acc").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (b) setLook(lookM, b.dataset.v);
+  };
   $("snd").onclick = () => {
     snd = !snd;
     wake();
@@ -4697,7 +4732,7 @@
       r.addEventListener("updatefound", () => watch(r.installing));
       $("upd").onclick = () => {
         if (run) {
-          say("Finish or cancel the set or rest, then update.");
+          $("updT").textContent = "Finish or cancel the set or rest, then update.";
           return;
         }
         tapped = true;
