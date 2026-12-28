@@ -4327,7 +4327,8 @@
     mHeld = false,
     mDb = null,
     mBusy = "",
-    mDrag = null;
+    mDrag = null,
+    mAll = false; /* the whole song list is shown */
   try {
     Object.assign(mp, JSON.parse(localStorage.getItem(MUS) || "{}"));
     mp.vol = Math.min(1, Math.max(0.05, +mp.vol || 0.6));
@@ -4512,6 +4513,7 @@
     ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>`;
   for (const p of document.querySelectorAll(".player"))
     p.innerHTML =
+      (p.closest("#p-music") ? `<span class="cover" aria-hidden="true">${"<i></i>".repeat(4)}</span>` : "") +
       `<div class="pt"><b data-t></b><span data-c></span></div>` +
       (p.dataset.small === undefined ? '<input type="range" data-seek min="0" max="1000" value="0" aria-label="Place in the song" />' : "") +
       `<div class="pb"><button data-m="back" aria-label="Previous song">${ico("back")}</button><button data-m="play"></button><button data-m="next" aria-label="Next song">${ico("next")}</button></div>` +
@@ -4531,7 +4533,10 @@
   function drawPlayer() {
     const s = song(),
       on = !mu.paused;
-    for (const p of document.querySelectorAll(".player")) p.hidden = !s || ownApp();
+    for (const p of document.querySelectorAll(".player")) {
+      p.hidden = !s || ownApp();
+      p.classList.toggle("playing", on);
+    }
     $("ton").hidden = ownApp();
     each("[data-t]", (x) => (x.textContent = s?.name || ""));
     each('[data-m="play"]', (x) => {
@@ -4550,6 +4555,7 @@
     for (const r of $("mList").querySelectorAll("li")) {
       const me = r.dataset.s === s?.id && (on || !!mUrlOf);
       r.classList.toggle("on", me);
+      r.classList.toggle("playing", me && on);
       r.querySelector(".pick").setAttribute("aria-current", me);
     }
     drawTime();
@@ -4573,7 +4579,7 @@
     const lists = listsNow(),
       shown1 = songs.filter((s) => inList(s)),
       mb = shown1.reduce((a, s) => a + (s.blob?.size || 0), 0) / 1e6;
-    $("mN").textContent = count1(shown1.length, "song") + (mb >= 1 ? `, ${Math.round(mb)} MB` : "");
+    $("mN").innerHTML = count1(shown1.length, "song") + (mb >= 1 ? ` <small>${Math.round(mb)} MB</small>` : "");
     $("mDelAll").hidden = !mp.list || mp.list === LOOSE;
     for (const x of document.querySelectorAll(".mpl")) {
       const at = x.scrollLeft;
@@ -4583,17 +4589,20 @@
         .join("");
       x.scrollLeft = at;
     }
-    $("mAuto").textContent = mp.auto ? "On" : "Off";
-    $("mAuto").setAttribute("aria-label", "Start with my workout: " + (mp.auto ? "On" : "Off"));
-    $("mShuf").textContent = mp.shuf ? "On" : "Off";
-    $("mShuf").setAttribute("aria-label", "Mix the order: " + (mp.shuf ? "On" : "Off"));
+    $("mAuto").setAttribute("aria-checked", !!mp.auto);
+    $("mShuf").setAttribute("aria-checked", !!mp.shuf);
+    /* a long list starts short, so everything else on the page stays near */
+    const few = !mAll && shown1.length > 9 ? 8 : shown1.length;
+    $("mAll").hidden = few === shown1.length;
+    $("mAll").textContent = `Show all ${shown1.length} songs`;
     $("mDuck").textContent = canVol
       ? "The music gets quieter when the coach speaks, and stops when you pause a set."
       : "The music stops when you pause a set. This phone does not let an app make music quieter, so if you cannot hear the coach, pause the music.";
     $("mList").innerHTML = shown1
+      .slice(0, few)
       .map(
         (s) =>
-          `<li data-s="${esc(s.id)}"><button class="pick"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${NOTE}</svg></span><span><b>${esc(s.name)}</b>${s.len ? clock(Math.round(s.len)) : ""}${s.dir && !mp.list ? (s.len ? ", " : "") + esc(lists.find((x) => x[0] === s.dir)?.[1] || "") : ""}</span></button><button class="mdel" aria-label="Remove ${esc(s.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></li>`,
+          `<li data-s="${esc(s.id)}"><button class="pick"><span class="pic"><svg viewBox="0 0 24 24" aria-hidden="true">${NOTE}</svg><span class="cover">${"<i></i>".repeat(4)}</span></span><span><b>${esc(s.name)}</b>${s.len ? clock(Math.round(s.len)) : ""}${s.dir && !mp.list ? (s.len ? ", " : "") + esc(lists.find((x) => x[0] === s.dir)?.[1] || "") : ""}</span></button><button class="mdel" aria-label="Remove ${esc(s.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button></li>`,
       )
       .join("");
     drawPlayer();
@@ -4732,6 +4741,7 @@
     x.onclick = (v) => {
       const k = v.target.closest("[data-l]")?.dataset.l;
       if (k === undefined) return;
+      mAll = false;
       pickList(k);
       [...x.children].find((b) => b.dataset.l === k)?.focus({ preventScroll: true });
     };
@@ -4756,6 +4766,11 @@
       drawMusic();
     });
   }
+  $("mAll").onclick = () => {
+    mAll = true;
+    drawMusic();
+    $("mList").children[8]?.querySelector("button").focus({ preventScroll: true });
+  };
   $("mDelAll").onclick = () => {
     const l = songs.filter((s) => inList(s));
     if (mp.list && mp.list !== LOOSE) removeSongs(l, `Folder removed from this app (${count1(l.length, "song")}).`);
