@@ -649,6 +649,21 @@
   /* one plain sentence for every moment: what to do now */
   let msg = ""; /* news about the voice, shown in Earbuds mode */
   const secsText = (n) => n + (n === 1 ? " second" : " seconds");
+  /* "rep-coach-guide": "2" = tour seen, colours not yet; "1" = both. The first set names the colours. */
+  const GUIDE = "rep-coach-guide";
+  let teach = false,
+    taught = false;
+  try {
+    teach = localStorage.getItem(GUIDE) === "2";
+  } catch {}
+  function teachColours(on) {
+    teach = on;
+    taught = false;
+    try {
+      localStorage.setItem(GUIDE, on ? "2" : "1");
+    } catch {}
+  }
+  const teaching = (e, k) => teach && !timed(e) && !run?.paused && !run?.q[run.i].tap && /^(down|hold|up)$/.test(k);
   function tell(e, p, k, fin) {
     if (run?.paused) return "Tap Resume when you are ready to carry on.";
     if (k === "idle") {
@@ -722,7 +737,12 @@
     );
     const one = timed(e) && /hold|go/.test(k),
       V = e.v || "Lift";
-    set("hint", tell(e, p, k, fin));
+    const t1 = tell(e, p, k, fin),
+      nameIt = teaching(e, k);
+    if (nameIt) taught = true;
+    else if (taught && (k === "rest" || k === "idle")) teachColours(false);
+    set("hint", nameIt ? { down: "Dark: ", hold: "Red: ", up: "Yellow: " }[k] + t1[0].toLowerCase() + t1.slice(1) : t1);
+    $("hint").className = nameIt ? "teach" : "";
     set(
       "word",
       run?.paused
@@ -1615,6 +1635,7 @@
   }
   function route() {
     closeEg();
+    if ($("tour").open) $("tour").close();
     let h = location.hash.slice(1);
     try {
       h = decodeURIComponent(h);
@@ -4703,33 +4724,125 @@
     if ($("note").textContent) noteT = setTimeout(() => ($("note").textContent = ""), 6000);
   }).observe($("note"), { childList: true });
 
-  /* first-time guide, opened again from Settings */
-  const SEEN = "rep-coach-guide",
-    markSeen = () => {
+  /* The tour: 4 short steps on the real Today page. Shown once, and again from Settings. */
+  const isNew = () => !run && !all().some((x) => done[x.id]),
+    STEPS = [
+      { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your days and exercises here." },
+      { at: () => document.querySelector("#card .ask") || document.querySelector("#list .ask"), t: () => "Not sure how?", p: () => "Tap ? to see the move." },
+      {
+        at: () => $("how2"),
+        t: () => (mode === "ear" ? "A voice leads you" : "Your way to count"),
+        p: () => (mode === "ear" ? "Want to watch the screen or tap instead? Change it here." : "Voice, screen or tapping. Change it here."),
+      },
+      { at: () => $("start"), t: () => "Ready?", p: () => (isNew() ? "Tap Start workout to begin your first exercise." : "This button always takes you to what comes next.") },
+    ],
+    seenIt = () => {
       try {
-        localStorage.setItem(SEEN, "1");
+        return localStorage.getItem(GUIDE);
       } catch {}
     };
-  $("how").onclick = () => {
+  let steps = [],
+    stepN = 0,
+    toured = false;
+  function placeTour() {
+    if (!$("tour").open) return;
+    const r = steps[stepN].at().getBoundingClientRect(),
+      c = getComputedStyle($("tour")),
+      pad = (s) => parseFloat(c["padding" + s]),
+      W = $("tour").clientWidth,
+      H = $("tour").clientHeight,
+      b = $("tourBub"),
+      w = b.offsetWidth,
+      h = b.offsetHeight,
+      gap = 16,
+      /* the hole, a little bigger than the real part but never off the screen */
+      x1 = Math.max(3, r.left - 5),
+      y1 = Math.max(3, r.top - 5),
+      x2 = Math.min(W - 3, r.right + 5),
+      y2 = Math.min(H - 3, r.bottom + 5),
+      room = { below: H - pad("Bottom") - y2 - gap - h, above: y1 - gap - h - pad("Top"), right: W - pad("Right") - x2 - gap - w, left: x1 - gap - w - pad("Left") },
+      order = r.right < W / 3 ? ["right", "below", "above", "left"] : ["below", "above", "right", "left"],
+      side = order.find((s) => room[s] >= 0) || order.reduce((a, s) => (room[s] > room[a] ? s : a)),
+      fit = (v, lo, hi) => Math.max(lo, Math.min(hi, v)),
+      flat = side === "below" || side === "above",
+      left = fit(flat ? (x1 + x2 - w) / 2 : side === "right" ? x2 + gap : x1 - gap - w, pad("Left"), W - pad("Right") - w),
+      top = fit(flat ? (side === "below" ? y2 + gap : y1 - gap - h) : (y1 + y2 - h) / 2, pad("Top"), H - pad("Bottom") - h),
+      put = (id, o) => {
+        for (const k in o) $(id).style[k] = o[k] + "px";
+      };
+    put("tourS", { left: x1, top: y1, width: x2 - x1, height: y2 - y1 });
+    put("tourBub", { left, top });
+    put("tourA", {
+      left: flat ? fit((x1 + x2) / 2 - left, 24, w - 24) : side === "right" ? 0 : w,
+      top: flat ? (side === "below" ? 0 : h) : fit((y1 + y2) / 2 - top, 24, h - 24),
+    });
+  }
+  function tourStep(n) {
+    const s = steps[(stepN = n)],
+      last = n === steps.length - 1;
+    $("tourT").textContent = s.t();
+    $("tourP").textContent = s.p();
+    $("tourDots").setAttribute("aria-label", `Step ${n + 1} of ${steps.length}`);
+    [...$("tourDots").children].forEach((d, i) => {
+      d.hidden = i >= steps.length;
+      d.className = i === n ? "at" : "";
+    });
+    $("tourB").hidden = !n;
+    $("tourX").hidden = last;
+    $("tourN").textContent = last ? "Done" : "Next";
+    if (!$("tour").contains(document.activeElement) || document.activeElement.hidden) $("tourT").focus();
+    showStep();
+  }
+  function showStep() {
+    if (!$("tour").open) return;
+    const a = steps[stepN].at();
+    /* on a low screen the part goes to the top, so the bubble has room below it */
+    if (!a.closest("nav")) a.scrollIntoView({ block: innerHeight < 620 ? "start" : "center" });
+    placeTour();
+  }
+  function openTour() {
+    if ($("tour").open || document.querySelector("dialog[open]")) return;
+    toured = true;
+    steps = STEPS.filter((s) => s.at()?.offsetHeight);
+    $("tour").classList.remove("move");
     $("tour").showModal();
-    $("tour").scrollTop = 0;
+    tourStep(0);
+    requestAnimationFrame(() => $("tour").classList.add("move"));
+  }
+  /* someone new sees it the first time they are on Today */
+  const firstTour = () => page === "today" && !toured && !run && !seenIt() && openTour();
+  $("how").onclick = () => {
+    addEventListener("hashchange", openTour, { once: true });
+    go("today");
   };
-  $("tourOk").onclick = () => {
-    markSeen();
-    $("tour").close();
+  $("tourN").onclick = () => (stepN < steps.length - 1 ? tourStep(stepN + 1) : $("tour").close());
+  $("tourB").onclick = () => tourStep(stepN - 1);
+  $("tourX").onclick = () => $("tour").close();
+  /* the bright part can be tapped too: it goes on, and Start really starts */
+  $("tour").onclick = (v) => {
+    const r = $("tourS").getBoundingClientRect();
+    if (v.target.closest("#tourBub") || v.clientX < r.left || v.clientX > r.right || v.clientY < r.top || v.clientY > r.bottom) return;
+    const real = steps[stepN].at();
+    $("tourN").onclick();
+    if (real === $("start")) real.click();
   };
-  $("tour").addEventListener("close", markSeen);
+  $("tour").addEventListener("close", () => {
+    /* Chrome can keep a closed tour over the page until its class changes */
+    $("tour").classList.remove("move");
+    teachColours(true);
+    if (page === "today") $("start").focus({ preventScroll: true });
+  });
+  addEventListener("resize", showStep);
+  addEventListener("scroll", placeTour, { passive: true });
+  document.fonts?.ready.then(placeTour);
+  addEventListener("hashchange", firstTour);
 
   const boot = () => {
     openRun();
     list();
     draw();
     route();
-    let seen = null;
-    try {
-      seen = localStorage.getItem(SEEN);
-    } catch {}
-    if (!seen) $("how").onclick();
+    firstTour();
   };
   hot?.ready ? hot.ready(boot) : boot(hot?.data);
 }

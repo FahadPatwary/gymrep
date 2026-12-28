@@ -412,7 +412,8 @@
             <div class="box">
               <div class="set"><div><b>Weight unit</b><span>Used for every weight in the app</span></div><button id="unit" class="line"></button></div>
               <div class="set"><div><b>Body measurement unit</b><span>Used for sizes and height in Profile</span></div><button id="lenU" class="line"></button></div>
-              <div class="set"><div><b>How it works</b><span>A short guide to the app</span></div><button id="how" class="line">Open</button></div>
+              <div class="set"><div><b>How it works</b><span>A quick tour in 4 steps</span></div><button id="how" class="line">Show me</button></div>
+              <div class="set"><div><b>Your data</b><span>Everything you enter is saved on this device only.</span></div></div>
               <div class="set"><div><b>Clear today's progress</b><span>Sets go back to 0. Your exercises, history and measurements stay.</span></div><button id="over" class="line">Clear</button></div>
             </div>
             <p id="off" class="soft" role="status"></p>
@@ -454,26 +455,21 @@
     <div id="undo" hidden><span id="undoT" role="status"></span><button id="undoB">Undo</button></div>
     <p id="note" role="status"></p>
 
-    <dialog id="tour" aria-labelledby="tourT">
-      <h2 id="tourT">How it works</h2>
-      <ol>
-        <li><b>Today</b> shows your next exercise. Tap Start.</li>
-        <li><b>Forgot how to do one?</b> Tap the ? beside it to see it move.</li>
-        <li><b>Follow the screen or the voice.</b> It counts your reps, then times your rest.</li>
-        <li><b>Plan</b> is where you change exercises. <b>Profile</b> has your history, your music and your body measurements. <b>Settings</b> has the voices and sounds.</li>
-      </ol>
-      <h3>What the colors mean</h3>
-      <div class="key">
-        <span><b>Lower</b>Go down slowly</span><span class="h"><b>Hold</b>Stay still</span><span class="u"><b>Lift</b>Push or pull</span>
+    <dialog id="tour" aria-labelledby="tourT" aria-describedby="tourP">
+      <div id="tourS"></div>
+      <div id="tourBub">
+        <i id="tourA"></i>
+        <div id="tourDots" role="img"><i></i><i></i><i></i><i></i></div>
+        <div aria-live="polite">
+          <h2 id="tourT" tabindex="-1" autofocus></h2>
+          <p id="tourP"></p>
+        </div>
+        <div class="tb">
+          <button id="tourX">Skip</button>
+          <button id="tourB" class="line">Back</button>
+          <button id="tourN" class="yes">Next</button>
+        </div>
       </div>
-      <h3>Choose how to count</h3>
-      <div class="modes" role="group" aria-label="How to count">
-        <button class="mode" data-m="ear"><b>Earbuds</b><span>A voice leads the whole workout. Keep your phone in your pocket.</span></button>
-        <button class="mode" data-m="coach"><b>Coach me</b><span>Watch the screen. It sets the speed and counts for you.</span></button>
-        <button class="mode" data-m="tap"><b>I'll tap</b><span>Go at your own speed. Tap the big dial for each rep.</span></button>
-      </div>
-      <p>You can change this in Settings. Everything you enter is saved on this device only.</p>
-      <button id="tourOk" class="yes">Got it</button>
     </dialog>
 
     <dialog id="egd" aria-labelledby="egT">

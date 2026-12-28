@@ -553,18 +553,27 @@ dialog { max-height: calc(100dvh - 24px); overflow: auto; width: min(440px, calc
 dialog::backdrop { background: #000a; }
 dialog h2 { font-size: 30px; margin-bottom: 12px; }
 dialog .row { margin-top: 16px; }
-#tour { width: min(520px, calc(100vw - 24px)); }
-#tour h3 { margin: 18px 0 8px; font-size: 22px; }
-#tour ol { margin: 0; padding: 0 0 0 22px; }
-#tour li { padding: 3px 0 3px 4px; }
-#tour p { margin: 14px 0; color: var(--soft); font-size: 15px; }
-.key { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.key span { padding: 8px 6px; border-radius: 10px; text-align: center; font-size: 14px; line-height: 1.25; background: #2c2c31; color: #fff; }
-.key b { display: block; font: 700 22px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
-.key .h { background: #c8102e; }
-.key .u { background: #ffcb1f; color: #18181a; }
+/* first visit tour: #tourS is the bright hole, #tourBub the speech bubble beside it */
+#tour { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: max(12px, var(--top)) max(12px, var(--right)) max(12px, var(--bottom)) max(12px, var(--left)); overflow: clip; border-radius: 0; background: none; touch-action: pinch-zoom; }
+#tour:not([open]) { display: none; }
+#tour::backdrop { background: none; }
+#tourS { position: fixed; border-radius: 14px; outline: 3px solid var(--y); box-shadow: 0 0 0 200vmax #000b; }
+#tourBub { position: fixed; width: min(320px, calc(100vw - 24px - var(--left) - var(--right))); padding: 14px 16px 16px; border-radius: 16px; background: var(--card); color: var(--ink); }
+#tour.move #tourS, #tour.move #tourBub { transition: left 0.22s, top 0.22s, width 0.22s, height 0.22s; }
+#tourA { position: absolute; width: 16px; height: 16px; margin: -8px; background: var(--card); transform: rotate(45deg); }
+#tourDots { display: flex; gap: 6px; margin-bottom: 8px; }
+#tourDots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+#tourDots .at { width: 22px; border-radius: 4px; background: var(--ink); }
+#tour h2 { margin: 0 0 2px; font-size: 26px; outline: none; }
+#tour p { margin: 0; font-size: 17px; line-height: 1.35; }
+#tour .tb { display: flex; gap: 8px; margin-top: 12px; }
+#tour .tb button { min-height: 48px; padding: 0 16px; }
+#tourX { margin-left: -8px; background: none; color: var(--soft); }
+#tourN { flex: 1; }
+#card .ask, #how2, #start { scroll-margin-top: calc(12px + var(--top)); }
+/* the first set also names the colours */
+#hint.teach { font-size: 19px; font-weight: 600; }
 .yes { background: var(--y); color: #18181a; }
-#tourOk { width: 100%; min-height: 52px; font-size: 18px; }
 
 /* SCREEN SIZES. Phones held upright use the styles above. */
 @media (orientation: portrait) and (max-height: 620px) {
