@@ -1,6 +1,6 @@
 /* Keeps the whole app on the device so it opens with no internet.
    IMPORTANT: change VERSION every time you change any file, or phones keep the old one. */
-const VERSION = '28';
+const VERSION = '29';
 const PREFIX = 'rep-coach-files-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -23,7 +23,7 @@ const FILES = [
 
 /* Voices are large, so they have their own store and are not downloaded again with every update.
    Change VOICE_VERSION only when a file in assets/voices/ changes. */
-const VOICE_VERSION = '3';
+const VOICE_VERSION = '4';
 const VOICE_PREFIX = 'rep-coach-voices-';
 const VOICE_CACHE = VOICE_PREFIX + VOICE_VERSION;
 const VOICES = ['bella', 'grace', 'leo', 'max'].map(v => `assets/voices/${v}.js`);

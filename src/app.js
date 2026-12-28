@@ -449,7 +449,16 @@
   }
   /* the word for each part of a rep. The voice leads the movement; the count is on the screen */
   const wordOf = (e, k) => ({ down: /Pull|Lift|Curl|Push up|Press/.test(e.v || "Lift") ? "lower" : "return", hold: "hold", up: slug(e.v || "Lift") })[k];
+  /* "Last one" is said at the end of the rep before the final one. A short push gets a little more time, so the words fit before the next beat. Gives the seconds of that part, and how long before its end the words start */
+  function lastOne(e, k, n) {
+    const l = vi?.["last-one"];
+    if (!l || e.reps < 2) return null;
+    const w = vi[k === "one" ? e.reps - 1 : wordOf(e, k)],
+      before = l[1] + 0.1;
+    return { s: Math.max(n, 0.05 + (w ? w[1] : 0) + 0.1 + before), before };
+  }
   function cue(p) {
+    p.said = false;
     if (p.k === "down") beep(330);
     if (p.k === "up" || p.k === "one") beep(880);
     if (/down|up/.test(p.k)) say([wordOf(ex(), p.k)]);
@@ -496,20 +505,18 @@
       let o = order(e);
       if (!o.length) o = ["up"];
       for (let r = 1; r <= e.reps; r++)
-        o.forEach((k, j) =>
-          q.push({
-            k,
-            s: secs(e, k) || 1,
-            rep: r,
-            last: j === o.length - 1 && !timed(e),
-          }),
-        );
+        o.forEach((k, j) => {
+          const last = j === o.length - 1 && !timed(e),
+            s = secs(e, k) || 1,
+            x = last && r === e.reps - 1 && voice ? lastOne(e, k, s) : null;
+          q.push({ k, s: x ? x.s : s, rep: r, last, before: x?.before });
+        });
     } else q.push({ k: "tap", s: 1e6, rep: 0 });
     begin(q);
   }
   function count(quiet) {
     reps++;
-    if (!quiet) say([reps]);
+    if (!quiet) say(reps === ex().reps - 1 ? [reps, "last-one"] : [reps]);
     if (!voice) beep(1040, 0.08);
   }
   function finish() {
@@ -568,7 +575,7 @@
       draw();
       return;
     }
-    if (p.last) count(p.k !== "one");
+    if (p.last) count(p.k !== "one" || p.before);
     if (run.i + 1 >= run.q.length) return finish();
     run.i++;
     run.end += run.q[run.i].s * 1000;
@@ -598,6 +605,10 @@
       run.paused = true;
       draw();
       return;
+    }
+    if (p.before && !p.said && t >= run.end - p.before * 1000 && t < run.end) {
+      p.said = true;
+      say(["last-one"], true);
     }
     if (t >= run.end) step();
     else {
@@ -1245,8 +1256,13 @@
       seg(k, T, { rep: 1 });
     } else
       for (let r = 1; r <= e.reps; r++)
-        o.forEach((k) => {
-          const n = Math.max(1, secs(e, k));
+        o.forEach((k, j) => {
+          let n = Math.max(1, secs(e, k));
+          const x = r === e.reps - 1 && j === o.length - 1 ? lastOne(e, k, n) : null;
+          if (x) {
+            n = x.s;
+            spk(t + n - x.before, "last-one");
+          }
           tone(t, k === "down" ? 330 : k === "hold" ? 580 : 880);
           if (k === "hold") tone(t + 0.13, 580);
           /* steady moves, such as arm circles, have no words to follow: there the number keeps the beat */
