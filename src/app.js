@@ -859,6 +859,7 @@
     if (run) set("liveT", (run.paused ? "Paused" : k === "rest" ? "Rest " + mmss(s) : "Set in progress"));
     drawFull(e, k, s);
     ring();
+    if (!run || !$("ins").hidden) drawIns();
   }
   function press() {
     if (!ex()) return go("plan/add");
@@ -4724,6 +4725,123 @@
     if ($("note").textContent) noteT = setTimeout(() => ($("note").textContent = ""), 6000);
   }).observe($("note"), { childList: true });
 
+  /* INSTALL. Android and desktop Chrome or Edge hand us their own install window ("beforeinstallprompt").
+     iPhones have none, so they get a short guide. "rep-coach-install" = { n: times "Not now", t: when, w: trained once } */
+  const INS = "rep-coach-install",
+    UA = navigator.userAgent,
+    ios = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1),
+    android = /Android/.test(UA),
+    /* a page opened inside another app, such as Instagram, can not be installed */
+    inside = /Instagram|FBAN|FBAV|FB_IAB|Line\/|TikTok|musical_ly|BytedanceWebview|Snapchat|Pinterest|LinkedInApp|; wv\)/.test(UA),
+    asApp = () => navigator.standalone === true || ["standalone", "fullscreen", "minimal-ui"].some((m) => matchMedia(`(display-mode: ${m})`).matches),
+    device = ios ? (/iPhone|iPod/.test(UA) ? "iPhone" : "iPad") : android ? "phone" : "computer";
+  let ready = false,
+    insAsk = null /* the browser's own install window, when it offers one */,
+    insDone = false,
+    ins = {};
+  try {
+    ins = JSON.parse(localStorage.getItem(INS)) || {};
+  } catch {}
+  const keepIns = () => {
+      try {
+        localStorage.setItem(INS, JSON.stringify(ins));
+      } catch {}
+    },
+    notNow = () => {
+      ins.n = (ins.n || 0) + 1;
+      ins.t = Date.now();
+      keepIns();
+      drawIns();
+    };
+  function drawIns() {
+    if (!ready) return;
+    /* one whole workout done, today or on an earlier day */
+    if (!ins.w && (finished() || log.some((w) => w.d !== day))) {
+      ins.w = 1;
+      keepIns();
+    }
+    const gone = insDone || asApp(),
+      quiet = ins.n > 1 || (ins.n && Date.now() - ins.t < 14 * 864e5);
+    $("insSet").hidden = gone;
+    /* iPhones and in-app pages keep data apart from the installed app, so they are asked before there is much to lose */
+    $("ins").hidden = gone || quiet || !!run || $("tour").open || !seenIt() || !(ios || inside || (insAsk && ins.w));
+  }
+  const IC = {
+      share: '<path d="M12 15V3M8 6.5L12 3l4 3.5M8 10H5.5v11h13V10H16" />',
+      dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.4" />',
+      plus: '<rect x="4" y="4" width="16" height="16" rx="4" /><path d="M12 8.5v7M8.5 12h7" />',
+      ok: '<path d="M5 12.5l4.5 4.5L19 7.5" />',
+      out: '<path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />',
+    },
+    GUIDES = {
+      inside: ["Open it in your browser first", ["dots", "Open this app's menu", "Often three dots in a corner."], ["out", ios ? "Tap <b>Open in Safari</b> or <b>Open in browser</b>" : "Tap <b>Open in Chrome</b> or <b>Open in browser</b>", "No such button? Copy the link and paste it there."], ["plus", "Install Gymrep from there", "Go to Settings, then Install Gymrep."]],
+      ios: ["Add it to your " + device, ["share", "Tap <b>Share</b>", "Can't see it? Tap the three dots first."], ["plus", "Tap <b>Add to Home Screen</b>", "Scroll down the list to find it."], ["ok", "Tap <b>Add</b>", "If you see Open as Web App, keep it on."]],
+      android: ["Add it to your phone", ["dots", "Open the browser menu", "The three dots, or three lines."], ["plus", "Tap <b>Install app</b> or <b>Add to Home screen</b>", "Already installed? Look for Gymrep among your apps."]],
+      mac: ["Add it to your Mac", ["share", "In Safari, tap <b>Share</b>"], ["plus", "Choose <b>Add to Dock</b>"]],
+      desk: ["Install it on your computer", ["out", "Open Gymrep in <b>Chrome</b> or <b>Edge</b>"], ["plus", "Click the install button in the address bar", "Already installed? Look for Gymrep among your apps."]],
+    };
+  function insGuide() {
+    const [t, ...l] = GUIDES[inside ? "inside" : ios ? "ios" : android ? "android" : /Macintosh/.test(UA) && !/Chrome|Firefox/.test(UA) ? "mac" : "desk"];
+    $("insdT").textContent = t;
+    $("insL").innerHTML = l.map(([i, a, b]) => `<li><i><svg viewBox="0 0 24 24" aria-hidden="true">${IC[i]}</svg></i><span>${a}${b ? `<small>${b}</small>` : ""}</span></li>`).join("");
+    $("insW").hidden = !((ios || inside) && (log.length || Object.keys(own).length || body.m.length));
+    $("insC").hidden = !inside;
+    $("insM").textContent = "";
+    $("insd").showModal();
+  }
+  async function install() {
+    if (!insAsk) return insGuide();
+    const ask = insAsk;
+    insAsk = null; /* a browser allows each window only once */
+    try {
+      await ask.prompt();
+      if ((await ask.userChoice).outcome === "accepted") insDone = true;
+      else return notNow();
+    } catch {
+      insGuide();
+    }
+    drawIns();
+  }
+  addEventListener("beforeinstallprompt", (v) => {
+    v.preventDefault();
+    insAsk = v;
+    insDone = false;
+    drawIns();
+  });
+  addEventListener("appinstalled", () => {
+    insDone = true;
+    insAsk = null;
+    drawIns();
+    tell1("Gymrep is installed. Open it from your apps.");
+  });
+  $("insB").onclick = install;
+  let fromCard = false;
+  $("insGo").onclick = () => {
+    fromCard = !insAsk;
+    install();
+  };
+  $("insNo").onclick = () => {
+    notNow();
+    $("start").focus({ preventScroll: true });
+  };
+  $("insOk").onclick = () => $("insd").close();
+  /* after reading the guide the card rests too */
+  $("insd").addEventListener("close", () => {
+    if (fromCard) notNow();
+    fromCard = false;
+  });
+  $("insC").onclick = async () => {
+    const link = location.href.split("#")[0];
+    try {
+      await navigator.clipboard.writeText(link);
+      $("insM").textContent = "Link copied.";
+    } catch {
+      $("insM").textContent = "Copy this link: " + link;
+    }
+  };
+  if (ios || android) document.querySelector(".dvc").textContent = device;
+  else document.querySelector(".dvc").textContent = "computer";
+
   /* The tour: 4 short steps on the real Today page. Shown once, and again from Settings. */
   const isNew = () => !run && !all().some((x) => done[x.id]),
     STEPS = [
@@ -4805,6 +4923,7 @@
     toured = true;
     steps = STEPS.filter((s) => s.at()?.offsetHeight);
     $("tour").classList.remove("move");
+    $("ins").hidden = true;
     $("tour").showModal();
     tourStep(0);
     requestAnimationFrame(() => $("tour").classList.add("move"));
@@ -4830,6 +4949,7 @@
     /* Chrome can keep a closed tour over the page until its class changes */
     $("tour").classList.remove("move");
     teachColours(true);
+    drawIns();
     if (page === "today") $("start").focus({ preventScroll: true });
   });
   addEventListener("resize", showStep);
@@ -4842,6 +4962,8 @@
     list();
     draw();
     route();
+    ready = true;
+    drawIns();
     firstTour();
   };
   hot?.ready ? hot.ready(boot) : boot(hot?.data);

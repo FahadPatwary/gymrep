@@ -53,7 +53,7 @@ Counting reps, holding the weight and timing the rest is a lot to think about in
 ## How to start
 
 1. Open **[gymrep.fahadpatwary.com](https://gymrep.fahadpatwary.com/)** on your phone.
-2. Add it to your home screen:
+2. Add it to your home screen. The app offers this by itself, and you can also find it in **Settings → Install Gymrep**:
    - **iPhone:** in Safari, tap **Share**, then **Add to Home Screen**.
    - **Android:** in Chrome, open the menu, then tap **Install app** or **Add to Home screen**.
 3. Tap **Start workout**.

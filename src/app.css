@@ -553,6 +553,21 @@ dialog { max-height: calc(100dvh - 24px); overflow: auto; width: min(440px, calc
 dialog::backdrop { background: #000a; }
 dialog h2 { font-size: 30px; margin-bottom: 12px; }
 dialog .row { margin-top: 16px; }
+/* install card on Today, and the guide for phones that have no install button */
+#ins { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 14px; align-items: center; margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+#ins img { border-radius: 12px; }
+#ins h2 { font-size: 22px; line-height: 1.1; }
+#ins p { margin: 2px 0 0; color: var(--soft); font-size: 15px; line-height: 1.35; }
+#ins .row { grid-column: 1 / -1; margin-top: 10px; }
+#insdT { outline: none; }
+#insL { list-style: none; margin: 0; padding: 0; }
+#insL li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 0; font-size: 17px; line-height: 1.35; }
+#insL li + li { border-top: 1px solid var(--line); }
+#insL small { display: block; color: var(--soft); font-size: 15px; }
+#insL i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--tile); }
+#insL svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#insW { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--cur); font-size: 15px; line-height: 1.4; }
+#insM:empty { display: none; }
 /* first visit tour: #tourS is the bright hole, #tourBub the speech bubble beside it */
 #tour { position: fixed; inset: 0; width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: max(12px, var(--top)) max(12px, var(--right)) max(12px, var(--bottom)) max(12px, var(--left)); overflow: clip; border-radius: 0; background: none; touch-action: pinch-zoom; }
 #tour:not([open]) { display: none; }

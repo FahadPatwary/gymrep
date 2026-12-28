@@ -37,6 +37,11 @@
               <button id="start"></button>
               <div id="how2"><span id="modeName"></span><a href="#settings">Change</a></div>
             </div>
+            <div id="ins" role="group" aria-labelledby="insT" hidden>
+              <img src="assets/icons/icon-192.png" alt="" width="52" height="52" />
+              <div><h2 id="insT">Keep Gymrep on your <span class="dvc">phone</span></h2><p>Opens like an app, even without internet.</p></div>
+              <div class="row"><button id="insGo" class="solid">Install</button><button id="insNo" class="line">Not now</button></div>
+            </div>
           </div>
           <div>
             <h2 class="sec" style="margin-top: 0">Today's exercises</h2>
@@ -413,6 +418,7 @@
               <div class="set"><div><b>Weight unit</b><span>Used for every weight in the app</span></div><button id="unit" class="line"></button></div>
               <div class="set"><div><b>Body measurement unit</b><span>Used for sizes and height in Profile</span></div><button id="lenU" class="line"></button></div>
               <div class="set"><div><b>How it works</b><span>A quick tour in 4 steps</span></div><button id="how" class="line">Show me</button></div>
+              <div id="insSet" class="set"><div><b>Install Gymrep</b><span>Opens like an app, even without internet</span></div><button id="insB" class="line">Install</button></div>
               <div class="set"><div><b>Your data</b><span>Everything you enter is saved on this device only.</span></div></div>
               <div class="set"><div><b>Clear today's progress</b><span>Sets go back to 0. Your exercises, history and measurements stay.</span></div><button id="over" class="line">Clear</button></div>
             </div>
@@ -496,6 +502,17 @@
       <p id="mdNo">Open Profile, then Music, and add your songs before you start. Then you can control them here.</p>
       <div class="player" hidden></div>
       <div class="mpl" role="group" aria-label="Playlist"></div>
+    </dialog>
+
+    <dialog id="insd" aria-labelledby="insdT">
+      <h2 id="insdT" tabindex="-1" autofocus></h2>
+      <ol id="insL"></ol>
+      <p id="insW" hidden><b>Good to know:</b> the installed app starts empty. The workouts and changes you have here stay in this browser.</p>
+      <div class="row">
+        <button id="insOk" class="yes">Got it</button>
+        <button id="insC" class="line" hidden>Copy link</button>
+      </div>
+      <p id="insM" class="soft" role="status"></p>
     </dialog>
 
     <dialog id="leave" aria-labelledby="leaveT">
