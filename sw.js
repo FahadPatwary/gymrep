@@ -5,11 +5,11 @@ const PREFIX = 'rep-coach-files-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
   './',
-  'app.css',
-  'app.js',
-  'art.js',
-  'library.js',
-  'moves.js',
+  'src/app.css',
+  'src/app.js',
+  'src/art.js',
+  'src/library.js',
+  'src/moves.js',
   'manifest.webmanifest',
   'assets/fonts/barlow-400.woff2',
   'assets/fonts/barlow-500.woff2',
