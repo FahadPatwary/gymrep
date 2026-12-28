@@ -643,3 +643,16 @@ dialog .row { margin-top: 16px; }
 /* the "Back to workout" bar must not cover Save and Cancel */
 @media (max-width: 899px) { body:has(#live:not([hidden])) .acts { bottom: calc(var(--nav) + 62px); } }
 @media (min-width: 900px) { body:has(#live:not([hidden])) .detail { max-height: calc(100svh - 110px); } }
+
+/* who made the app, at the end of Settings */
+.dev { display: flex; align-items: flex-start; gap: 18px; padding: 20px; border: 1px solid #38383c; border-radius: 20px; background: #1c1c1f; color: #fff; }
+.dev > div { flex: 1; min-width: 0; }
+.fp { flex: none; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: #ffcb1f; color: #18181a; font: 700 34px/1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+.dev h3 { margin: 0; font: 700 30px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+.dev p { max-width: 62ch; margin: 8px 0 0; color: #d0d0d5; line-height: 1.45; }
+.dev .job { margin-top: 4px; color: #ffcb1f; font-weight: 600; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.links a { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 12px; background: #38383c; color: #fff; font-weight: 600; text-decoration: none; }
+.links svg { width: 20px; height: 20px; fill: none; stroke: #ffcb1f; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) { .links a:hover { background: #4a4a50; } }
+@media (max-width: 480px) { .dev { flex-direction: column; gap: 14px; padding: 18px; } .dev > div { width: 100%; } .links a { flex: 1 1 auto; justify-content: center; } }
