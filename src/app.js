@@ -3848,9 +3848,41 @@
     return `<svg class="bod" viewBox="${low ? "22 44 56 56" : "20 1 60 60"}" aria-hidden="true"><circle class="b1" cx="50" cy="11" r="8"/><path class="b1" d="M46 17h8v7l12 3q3 1 2 5l-5 17 1 16H36l1-16-5-17q-1-4 2-5l12-3z"/><path class="lm" style="stroke-width:9" d="M35 30L29 44 26 60M65 30l6 14 3 16"/><path class="lm" style="stroke-width:12" d="M43 65L41 82M57 65l2 17"/><path class="lm" style="stroke-width:9" d="M41 80L40 97M59 80l1 17"/><path class="tp" d="${TAPE[k]}"/></svg>`;
   }
 
+  /* Monday to Sunday: a day is filled when a workout was saved on it */
+  function weekStrip() {
+    const mon = new Date();
+    mon.setHours(12, 0, 0, 0);
+    mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    const did = new Set(log.map((w) => dayKey(new Date(w.a)))),
+      days = [...Array(7)].map((_, i) => {
+        const t = new Date(mon);
+        t.setDate(mon.getDate() + i);
+        return { t, k: dayKey(t), on: did.has(dayKey(t)) };
+      }),
+      n = days.filter((d) => d.on).length,
+      last = log.at(-1);
+    $("wkN").textContent = n ? `${count1(n, "day")} trained` : "No training yet";
+    $("wkT").textContent = last ? `Last: ${last.name}, ${shortDay(dayKey(new Date(last.a)))}` : "Your training days will show here.";
+    $("wkD").innerHTML = days
+      .map((d) => `<span class="${d.on ? "did" : ""}${d.k === dayKey() ? " tdy" : ""}${d.k > dayKey() ? " next" : ""}"><i>${d.on ? '<svg viewBox="0 0 24 24"><path d="M5.5 12.5l4 4L18.5 8" /></svg>' : d.t.getDate()}</i>${dateText(d.t, { weekday: "short" })}</span>`)
+      .join("");
+    $("wkD").setAttribute("aria-label", n ? "Trained on " + days.filter((d) => d.on).map((d) => dateText(d.t, { weekday: "long" })).join(", ") : "No training days this week");
+  }
+  /* how far from the number at the start to the goal */
+  function goalBar(k, now) {
+    const g = body.g[k];
+    if (!g || g.from === g.v) return "";
+    const p = Math.max(0, Math.min(1, (g.from - now) / (g.from - g.v)));
+    return `<div class="gbar" role="img" aria-label="${Math.round(100 * p)} percent of the way to your goal"><div><i style="width:${100 * p}%"></i></div><p><span>Start ${fmtB(k, g.from)}</span><span>Goal ${fmtB(k, g.v)}</span></p></div>`;
+  }
+  /* the measurement now shown in detail; a wide screen has room for one from the start */
+  const partNow = () => (sub[0] === "m" ? sub.slice(2) : !sub && wide.matches && body.m.length ? Object.keys(PART).find((k) => valuesOf(k).length) : "");
   function profilePage() {
     const some = body.m.length > 0,
+      part = partNow(),
       w = valuesOf("weight");
+    weekStrip();
+    $("bBar").innerHTML = w.length ? goalBar("weight", w.at(-1).v) : "";
     $("bPic").innerHTML = bodyArt(w.length || !some ? "weight" : "waist");
     if (w.length) {
       const l = w.at(-1);
@@ -3860,34 +3892,35 @@
     } else {
       $("bSmall").textContent = some ? "Last measured" : "Your body";
       $("bBig").textContent = some ? shortDay(body.m.at(-1).d) : "Track your changes";
-      $("bText").textContent = some ? "Add your weight too, to follow it here." : "Add your weight and sizes about once a week. Fill in only what you want to follow.";
+      $("bText").textContent = some ? "Add your weight too, to follow it here." : "Add your weight about once a week. Sizes are optional.";
     }
     $("bSome").hidden = !some;
     for (const b of $("bTabs").children) b.setAttribute("aria-pressed", b.dataset.t === bTab);
     $("bItems").innerHTML = bTab === "m" ? partRows() : dayRows();
     const not = bTab === "m" ? Object.keys(PART).filter((k) => !valuesOf(k).length) : [];
     $("bNot").hidden = !not.length;
-    $("bNot").textContent = "Not measured yet: " + not.map((k) => PART[k].toLowerCase()).join(", ") + ".";
+    $("bNot").innerHTML = `<b>Measure more</b><span>${not.slice(0, 3).map((k) => PART[k]).join(", ")}${not.length > 3 ? ` and ${not.length - 3} more` : ""}</span>`;
     $("bH").textContent = height();
     $("bHset").textContent = body.h ? "Change" : "Add";
-    $("bNone").hidden = !!sub;
+    $("bNone").hidden = !!sub || !!part;
     $("bNone").textContent = some ? "Choose a measurement to see its progress." : "Your progress will show here after you add measurements.";
-    $("bBox").hidden = sub[0] !== "m";
+    $("bBox").hidden = !part;
     $("bForm").hidden = !sub || sub[0] === "m";
-    if (sub[0] === "m") partDetail(sub.slice(2));
+    if (part) partDetail(part);
   }
   function partRows() {
-    return PARTS.map(([g, l]) => {
+    const part = partNow();
+    return `<li class="grp"><ul>${PARTS.map(([, l]) => {
       const rows = l
         .map(([k, name]) => [k, name, valuesOf(k)])
         .filter((x) => x[2].length)
         .map(
           ([k, name, v]) =>
-            `<li class="${sub === "m/" + k ? "on" : ""}"><button class="pick chev" data-b="m/${k}"><span class="pic">${bodyArt(k)}</span><span><b>${name}</b>${v.length > 1 ? `${moved(k, v)} since ${shortDay(v[0].d)}` : shortDay(v[0].d)}</span><span class="bv">${fmtB(k, v.at(-1).v)}</span></button></li>`,
+            `<li class="${part === k ? "on" : ""}"><button class="pick chev" data-b="m/${k}"><span class="pic">${bodyArt(k)}</span><span><b>${name}</b>${v.length > 1 ? `${moved(k, v)} since ${shortDay(v[0].d)}` : shortDay(v[0].d)}</span><span class="bv">${fmtB(k, v.at(-1).v)}</span></button></li>`,
         )
         .join("");
-      return rows && `<li class="grp"><div class="g"><h3>${g}</h3></div><ul>${rows}</ul></li>`;
-    }).join("");
+      return rows;
+    }).join("")}</ul></li>`;
   }
   function dayRows() {
     let month = "",
@@ -3910,6 +3943,7 @@
     $("bBody").innerHTML =
       `<div class="stats two2"><div><b>${fmtB(k, now.v)}</b><span>Latest, ${shortDay(now.d)}</span></div><div><b>${l.length > 1 ? moved(k, l) : "First one"}</b><span>${l.length > 1 ? "Since " + shortDay(l[0].d) : "Your starting point"}</span></div></div>` +
       `<div class="goal"><div><b>Goal</b><span>${g ? goalText(k, now.v) : "Add one if you are working toward a number"}</span></div><button id="bGoal" class="line">${g ? "Change" : "Add goal"}</button></div>` +
+      goalBar(k, now.v) +
       (l.length > 1 ? `<h3 class="ct">${PART[k]}, ${unitOf(k)}</h3><div class="chart"></div>` : '<p class="tip">Measure it on one more day to see your progress line.</p>') +
       `<h3 class="ct">All measurements</h3><p class="soft">Tap one to correct it.</p><ul class="vals">${[...l]
         .reverse()
@@ -3984,7 +4018,7 @@
     go("profile");
     tell1("Measurements deleted.");
   };
-  $("bAdd").onclick = () => go("profile/new");
+  $("bAdd").onclick = $("bNot").onclick = () => go("profile/new");
   $("bBack").onclick = () => go("profile");
   $("bTabs").onclick = (v) => {
     const b = v.target.closest("[data-t]");
@@ -3999,7 +4033,7 @@
   $("bBody").onclick = (v) => {
     const b = v.target.closest("[data-b]");
     if (b) return go("profile/" + b.dataset.b);
-    if (v.target.id === "bGoal") askGoal(sub.slice(2));
+    if (v.target.id === "bGoal") askGoal(partNow());
   };
 
   /* one small pop-up for a goal and for height; height in inches uses two fields */
@@ -4376,8 +4410,8 @@
   /* the two buttons on the Profile page */
   function drawDoors() {
     for (const x of document.querySelectorAll('.mode[data-m="ear"] .tx span')) x.textContent = "A voice leads. " + (ownApp() ? "Keep this app open and the screen on." : "Phone in your pocket.");
-    $("dHist").textContent = log.length ? count1(log.length, "workout") : "No workouts yet";
-    $("dMus").textContent = ownApp() ? "My music app" : songs.length ? count1(songs.length, "song") : "Add your songs";
+    $("dHist").textContent = log.length ? count1(log.length, "workout") : "No workouts";
+    $("dMus").textContent = ownApp() ? "My music app" : songs.length ? count1(songs.length, "song") : "Add songs";
   }
   function drawMusic() {
     drawDoors();
