@@ -142,7 +142,7 @@
     cur = "",
     dn = 1,
     nd = 3 /* how many different workouts the plan has, 1 to 7. They are done in turn, not tied to weekdays */,
-    perWeek = 0 /* on how many days a week the person wants to train; 0 = as many as there are workouts */,
+    perWeek = 0 /* on how many days a week the person wants to train; 0 = not chosen yet: as many as there are workouts, until one of the two numbers is changed */,
     mode = "ear" /* ear = a voice leads, coach = the screen counts and waits, list = a checklist without any counting */,
     chg = 30,
     snd = true,
@@ -3377,6 +3377,7 @@
       }
     const target = [...new Set(ks.flatMap((k) => (where(k) === "0" ? dayKeys() : [...where(k)])))],
       n = addItems([...m.values()], swap ? target : [], () => {
+        if (top !== nd) perWeek = weekGoal();
         nd = top;
         for (const k of ks) if (k !== "?" && read1.days[k].name && (swap || +k > was1)) ownNames[k] = read1.days[k].name;
         if (target.length && !target.includes(String(pd))) pd = +target[0];
@@ -3501,6 +3502,7 @@
     n = clampN(n, 1, 7);
     if (n === nd) return;
     const lost = n < nd ? every().filter((e) => e.d !== "0" && [...e.d].some((k) => +k > n && +k <= nd)).length : 0;
+    perWeek = weekGoal(); /* the goal stays as it is when the number of workouts changes */
     nd = n;
     if (dn > nd) dn = 1;
     if (pd > nd) pd = nd;
