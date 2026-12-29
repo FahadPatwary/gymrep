@@ -4890,7 +4890,7 @@
       a.volume = 0.5;
       return a.volume === 0.5;
     })() /* an iPhone does not let a page change the volume */,
-    mp = { vol: 0.6, auto: true, shuf: false, now: "", src: "files", list: "" /* the playlist: a folder, LOOSE, or "" for all songs */ };
+    mp = { auto: true, shuf: false, rep: "all" /* or "one", or "" = stop after the last song */, now: "", src: "files", list: "" /* the playlist: a folder, LOOSE, or "" for all songs */ };
   let songs = [],
     queue = [] /* ids in playing order */,
     mOn = false,
@@ -4905,7 +4905,8 @@
     mAll = false; /* the whole song list is shown */
   try {
     Object.assign(mp, JSON.parse(localStorage.getItem(MUS) || "{}"));
-    mp.vol = Math.min(1, Math.max(0.05, +mp.vol || 0.6));
+    delete mp.vol; /* before v48 the player had its own volume. Now the phone's buttons do it */
+    if (!["all", "one", ""].includes(mp.rep)) mp.rep = "all";
   } catch {}
   const saveMp = () => {
       try {
@@ -4960,6 +4961,8 @@
       const j = Math.floor(Math.random() * (i + 1));
       [queue[i], queue[j]] = [queue[j], queue[i]];
     }
+    /* the song of now comes first, so every other song still gets its turn */
+    if (queue.includes(mp.now)) queue = [mp.now, ...queue.filter((id) => id !== mp.now)];
   }
   function playSong(id) {
     const s = songs.find((x) => x.id === id) || song();
@@ -5035,7 +5038,7 @@
   }
   function level(now1) {
     if (!canVol) return;
-    const to = mp.vol * (talking() ? 0.22 : 1),
+    const to = talking() ? 0.22 : 1,
       v = mu.volume;
     if (Math.abs(v - to) > 0.004) mu.volume = now1 ? to : to < v ? Math.max(to, v - 0.2) : Math.min(to, v + 0.04);
   }
@@ -5065,7 +5068,21 @@
   }
   const back1 = () => (mu.currentTime > 3 ? (mu.currentTime = 0) : nextSong(-1));
   mu.onplaying = () => (mBad = 0);
-  mu.onended = () => nextSong(1);
+  mu.onended = () => {
+    const i = queue.indexOf(mp.now);
+    /* a song that is not in the chosen playlist only finishes: then the playlist starts */
+    if (i >= 0 && mp.rep === "one") {
+      mu.currentTime = 0;
+      return playSong(mp.now);
+    }
+    if (i < queue.length - 1 || mp.rep) return nextSong(1);
+    /* the end of the list: ready to start again from the first song */
+    pauseSong(true);
+    dropSong();
+    mp.now = queue[0] || "";
+    saveMp();
+    drawPlayer();
+  };
   mu.onplay = mu.onpause = () => drawPlayer();
   mu.ontimeupdate = mu.onloadedmetadata = () => drawTime();
   mu.onerror = () => {
@@ -5083,6 +5100,9 @@
       play: '<path d="M7 4.5v15L20 12z" />',
       pause: '<path d="M6 5h4.5v14H6zM13.5 5H18v14h-4.5z" />',
       next: '<path d="M6 5v14l10-7zM16.5 5H19v14h-2.5z" />',
+      shuf: '<path d="M3 7h3.5l8 10H20M3 17h3.5l2.5-3M12 10l2.5-3H20M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5" />',
+      all: '<path d="M17 2.5L20.5 6 17 9.5M20.5 6H7a3.5 3.5 0 0 0-3.5 3.5V11M7 21.5L3.5 18 7 14.5M3.5 18H17a3.5 3.5 0 0 0 3.5-3.5V13" />',
+      one: '<path d="M17 2.5L20.5 6 17 9.5M20.5 6H7a3.5 3.5 0 0 0-3.5 3.5V11M7 21.5L3.5 18 7 14.5M3.5 18H17a3.5 3.5 0 0 0 3.5-3.5V13M10.8 10.6l1.7-1.1v5.2" />',
     },
     ico = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>`;
   for (const p of document.querySelectorAll(".player"))
@@ -5090,8 +5110,7 @@
       (p.closest("#p-music") ? `<span class="cover" aria-hidden="true">${"<i></i>".repeat(4)}</span>` : "") +
       `<div class="pt"><b data-t></b><span data-c></span></div>` +
       (p.dataset.small === undefined ? '<input type="range" data-seek min="0" max="1000" value="0" aria-label="Place in the song" />' : "") +
-      `<div class="pb"><button data-m="back" aria-label="Previous song">${ico("back")}</button><button data-m="play"></button><button data-m="next" aria-label="Next song">${ico("next")}</button></div>` +
-      (p.dataset.small === undefined && canVol ? '<label class="pv"><span>Volume</span><input type="range" data-vol min="5" max="100" /></label>' : "");
+      `<div class="pb">${p.dataset.small === undefined ? `<button data-m="shuf" class="po" aria-label="Shuffle">${ico("shuf")}</button>` : ""}<button data-m="back" aria-label="Previous song">${ico("back")}</button><button data-m="play"></button><button data-m="next" aria-label="Next song">${ico("next")}</button>${p.dataset.small === undefined ? '<button data-m="rep" class="po"></button>' : ""}</div>`;
   const each = (q, f) => document.querySelectorAll(".player " + q).forEach(f);
   function drawTime() {
     const d = isFinite(mu.duration) && mUrlOf ? mu.duration : song()?.len || 0,
@@ -5119,9 +5138,13 @@
       x.innerHTML = ico(on ? "pause" : "play");
       x.setAttribute("aria-label", on ? "Pause music" : "Play music");
     });
-    each("[data-vol]", (x) => {
-      x.value = Math.round(mp.vol * 100);
-      x.style.setProperty("--p", ((x.value - 5) / 95) * 100 + "%");
+    each('[data-m="shuf"]', (x) => x.setAttribute("aria-pressed", !!mp.shuf));
+    each('[data-m="rep"]', (x) => {
+      x.setAttribute("aria-pressed", !!mp.rep);
+      if (x.dataset.rep === mp.rep) return;
+      x.dataset.rep = mp.rep;
+      x.innerHTML = ico(mp.rep || "all");
+      x.setAttribute("aria-label", "Repeat: " + { all: "all songs", one: "this song", "": "off" }[mp.rep]);
     });
     $("mdT").textContent = s ? "Music" : "No music yet";
     $("mdNo").hidden = !!s;
@@ -5164,7 +5187,6 @@
       x.scrollLeft = at;
     }
     $("mAuto").setAttribute("aria-checked", !!mp.auto);
-    $("mShuf").setAttribute("aria-checked", !!mp.shuf);
     /* a long list starts short, so everything else on the page stays near */
     const few = !mAll && shown1.length > 9 ? 8 : shown1.length;
     $("mAll").hidden = few === shown1.length;
@@ -5185,17 +5207,21 @@
   document.addEventListener("click", (v) => {
     const b = v.target.closest?.(".player [data-m]");
     if (!b) return;
-    if (b.dataset.m === "play") mu.paused ? playSong() : pauseSong(true);
+    if (b.dataset.m === "shuf") {
+      mp.shuf = !mp.shuf;
+      saveMp();
+      order2();
+      drawPlayer();
+    } else if (b.dataset.m === "rep") {
+      mp.rep = { "": "all", all: "one", one: "" }[mp.rep];
+      saveMp();
+      drawPlayer();
+    } else if (b.dataset.m === "play") mu.paused ? playSong() : pauseSong(true);
     else b.dataset.m === "next" ? nextSong(1) : back1();
   });
   document.addEventListener("input", (v) => {
     const x = v.target;
-    if (x.dataset?.vol !== undefined) {
-      mp.vol = x.value / 100;
-      saveMp();
-      level(true);
-      drawPlayer();
-    } else if (x.dataset?.seek !== undefined) {
+    if (x.dataset?.seek !== undefined) {
       mDrag = x;
       x.style.setProperty("--p", x.value / 10 + "%");
     }
@@ -5380,12 +5406,6 @@
   $("mAuto").onclick = () => {
     mp.auto = !mp.auto;
     saveMp();
-    drawMusic();
-  };
-  $("mShuf").onclick = () => {
-    mp.shuf = !mp.shuf;
-    saveMp();
-    order2();
     drawMusic();
   };
   $("ton").onclick = () => $("md").showModal();

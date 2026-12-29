@@ -632,8 +632,12 @@ textarea { display: block; width: 100%; padding: 12px; border: 1px solid var(--s
 .player input::-moz-range-progress { height: 6px; border-radius: 3px; background: currentColor; }
 .player input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: currentColor; }
 .player input::-moz-range-thumb { width: 20px; height: 20px; border: 0; border-radius: 50%; background: currentColor; }
-.pv { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
-.pv span { flex: none; }
+.player .pb .po { flex: none; width: 48px; height: 48px; padding: 11px; opacity: 0.6; }
+.player .pb .po svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.player .pb .po[aria-pressed="true"] { opacity: 1; background: #85858c40; }
+.hero .player .pb .po[aria-pressed="true"] { color: var(--y); }
+.player:not([data-small]) .pb { justify-content: space-between; gap: 4px; max-width: 360px; margin-inline: auto; }
+@media (max-width: 359px) { .player:not([data-small]) .pb { gap: 0; } .player:not([data-small]) .pb button { flex: none; width: 44px; height: 44px; padding: 9px; } .player:not([data-small]) .pb [data-m="play"] { width: 50px; height: 50px; padding: 11px; } }
 #p-music .hero h2 { font-size: 30px; }
 #p-music .hero p { margin: 8px 0 16px; color: #d0d0d5; }
 #p-music .hero .cover + h2 { margin-top: 0; }
