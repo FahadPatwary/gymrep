@@ -120,10 +120,19 @@
     ["p0-push-up-chest-opener", "Push-up + chest opener", "p0-push-up", "p0-chest-opener"],
     ["p13-treadmill-or-farmer-walk", "Treadmill or farmer walk", "p13-treadmill", "p13-farmer-walk"],
   ];
+  /* the plans a new person can start with, taken from the exercises above. People from before version 38 have no "st" and keep the whole list */
+  const FIRST = {
+    short: ["Normal walking", "Lat pulldown", "Seated row", "Machine curl", "Dumbbell hammer curl", "Machine squat", "Prone leg curl", "Machine shoulder press", "Machine lateral raise", "Incline machine chest press", "Pec deck", "Cable push-down", "Dumbbell overhead extension", "Plank"],
+    own: [],
+  };
+  FIRST.full = [...FIRST.short, "Cycling", "Leg raise", "Chin-up", "Preacher curl", "Leg extension", "Machine calf raise", "Cable fly, low to high", "Dips"];
+  const plan0 = () => (st ? base.filter((e) => FIRST[st].includes(e.name)) : base);
   const old0 = ["squat", "bench", "row", "curl", "plank"];
   const timed = (e) => e.first === "still" || e.first === "go",
     secs = (e, k) => (k === "one" ? e.up : k === "go" ? e.hold : e[k]);
-  let own = {},
+  let st = "" /* the plan chosen at the start: short, full or own */,
+    stAsk = false /* it can still be changed on Today */,
+    own = {},
     done = {},
     cur = "",
     dn = 1,
@@ -149,6 +158,8 @@
   const RESTED = 3 * 3600e3;
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (FIRST[s.st]) [st, stAsk] = [s.st, !!s.stq];
+    else if (!["rep-coach-1", "rep-coach-guide", "rep-coach-log"].some((k) => localStorage.getItem(k))) [st, stAsk] = ["short", true];
     own = s.own || {};
     cur = s.cur || cur;
     mode = s.ear ? s.mode : "ear";
@@ -209,7 +220,7 @@
     }
   }
   function roll() {
-    const m = [...base, ...Object.values(own)];
+    const m = [...plan0(), ...Object.values(own)];
     if (m.some((e) => e.d === String(dn) && done[e.id]))
       dn = (dn % nd) + 1;
     done = {};
@@ -220,6 +231,8 @@
       localStorage.setItem(
         KEY,
         JSON.stringify({
+          st: st || undefined,
+          stq: stAsk || undefined,
           own,
           done,
           cur,
@@ -307,7 +320,7 @@
   /* every exercise, in order */
   const every = () => {
     const m = {};
-    for (const e of base) m[e.id] = e;
+    for (const e of plan0()) m[e.id] = e;
     for (const i in own)
       if (!old0.includes(i))
         m[i] = { g: "Warm-up", d: "0", v: "Lift", ...own[i] };
@@ -1814,6 +1827,7 @@
       : fin
         ? `${tile(e)}<div><small>Workout done</small><h2>Well done!</h2><p>You finished every set for today.</p></div>`
         : `${tile(e)}<div><small>${ok ? "Up next" : "First up"}</small><h2>${esc(e.name)}</h2><p>${esc(full(e))}${done[e.id] ? `, ${did(e)} done` : ""}</p></div>${ASK(e)}`;
+    firstCard();
     $("start").hidden = fin && !run && !todays();
     $("start").textContent = !e ? "Add an exercise" : fin && !run ? "See this workout" : run || ok ? "Continue workout" : "Start workout";
     $("how2").hidden = !e || fin;
@@ -1850,6 +1864,33 @@
     if (page === "history") historyPage();
     if (page === "profile") profilePage();
   }
+  /* a new person chooses how much to start with. The card goes away with "Use this plan", the first change to the plan or the first set */
+  const choosing = () => stAsk && !run && !log.length && !Object.keys(own).length && !Object.keys(done).length;
+  function firstCard() {
+    $("first").hidden = !choosing();
+    if ($("first").hidden) return;
+    for (const b of $("firstP").children) b.setAttribute("aria-pressed", b.dataset.v === st);
+    const n = all().length;
+    $("firstT").textContent = n ? `${count1(n, "exercise")} a day, about ${Math.round(dayKeys().reduce((a, k) => a + left(planOf(k)), 0) / nd / 5) * 5} minutes. You can change it later in Plan.` : "Start empty and add only the exercises you want.";
+    $("firstOk").textContent = n ? "Use this plan" : "Add exercises";
+  }
+  $("firstP").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (!b || !choosing()) return;
+    st = b.dataset.v;
+    cur = "";
+    save();
+    list();
+    draw();
+  };
+  $("firstOk").onclick = () => {
+    stAsk = false;
+    save();
+    list();
+    drawIns();
+    if (st === "own") go("plan/add");
+    else $("start").focus({ preventScroll: true });
+  };
   $("tdays").onclick = (v) => {
     const b = v.target.closest("[data-d]");
     if (!b) return;
@@ -2711,7 +2752,7 @@
       all1 = {},
       now1 = {};
     change?.();
-    for (const e of base) all1[e.id] = e;
+    for (const e of plan0()) all1[e.id] = e;
     for (const i in own) if (!old0.includes(i)) all1[i] = { g: "Warm-up", d: "0", v: "Lift", ...own[i] };
     const get = (id) => now1[id] || all1[id],
       list1 = () => [...new Set([...Object.keys(all1), ...Object.keys(now1)])].map(get),
@@ -5021,7 +5062,7 @@
       quiet = ins.n > 1 || (ins.n && Date.now() - ins.t < 14 * 864e5);
     $("insSet").hidden = gone;
     /* iPhones and in-app pages keep data apart from the installed app, so they are asked before there is much to lose */
-    $("ins").hidden = gone || quiet || !!run || $("tour").open || !seenIt() || !(ios || inside || (insAsk && ins.w));
+    $("ins").hidden = gone || quiet || !!run || choosing() || $("tour").open || !seenIt() || !(ios || inside || (insAsk && ins.w));
   }
   const IC = {
       share: '<path d="M12 15V3M8 6.5L12 3l4 3.5M8 10H5.5v11h13V10H16" />',
@@ -5216,6 +5257,7 @@
   addEventListener("hashchange", firstTour);
 
   const boot = () => {
+    if (stAsk) save(); /* so the next visit does not look like someone from before */
     openRun();
     list();
     draw();

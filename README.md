@@ -46,6 +46,7 @@ Counting reps, holding the weight and timing the rest is a lot to think about in
 - **Count your reps.** Pick one of four voices, or tap to count yourself.
 - **Time your rest.** You always see how long is left before the next set.
 - **Show you how.** Every exercise in the list has a moving example with three short steps.
+- **Start small.** Choose a short plan, a full plan, or build your own.
 - **Follow your plan.** Choose from 224 exercises, add your own, or paste a plan as text.
 - **Play with your music.** Add a folder of songs from your phone and it becomes a playlist, or let the voice speak over your music app.
 - **Remember your work.** Save your weights, workouts and body measurements.

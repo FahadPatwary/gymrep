@@ -648,6 +648,11 @@ dialog h2 { font-size: 30px; margin-bottom: 12px; }
 dialog .row { margin-top: 16px; }
 /* install card on Today, and the guide for phones that have no install button */
 #ins { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 14px; align-items: center; margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+#first { margin: 16px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+#first h2 { font-size: 22px; line-height: 1.1; }
+#first .seg { margin: 12px 0 10px; }
+#first p { color: var(--soft); font-size: 15px; line-height: 1.4; }
+#firstOk { width: 100%; margin-top: 12px; }
 #ins img { border-radius: 12px; }
 #ins h2 { font-size: 22px; line-height: 1.1; }
 #ins p { margin: 2px 0 0; color: var(--soft); font-size: 15px; line-height: 1.35; }
