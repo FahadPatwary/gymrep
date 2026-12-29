@@ -722,7 +722,7 @@ dialog .row { margin-top: 16px; }
 #keep h2 { font-size: 22px; line-height: 1.1; }
 #keep p { margin: 4px 0 0; color: var(--soft); font-size: 15px; line-height: 1.4; }
 #keepNo { display: block; margin: 4px auto 0; }
-#firstG { display: block; width: 100%; margin-top: 6px; padding: 0; font-size: 15px; }
+#firstG { display: block; width: 100%; margin: 0 0 8px; padding: 0; font-size: 15px; }
 /* the look Google asks for: its own four colours on white */
 .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; border: 1px solid #747775; background: #fff; color: #1f1f1f; }
 .gbtn:disabled { opacity: 0.6; }
@@ -1046,8 +1046,19 @@ dialog .row { margin-top: 16px; }
 #card .nbs b { display: inline; color: #fff; font: inherit; font-weight: 600; }
 #card .nbs em { flex: none; padding: 2px 8px; border-radius: 6px; background: var(--y); color: #18181a; font-size: 14px; font-style: normal; font-weight: 600; }
 #card .more { margin-top: 6px; font-size: 15px; }
-/* a new person: only one question */
-#first { margin-top: 4px; }
+/* a new person: what the app does, and the plan that is ready */
+#hi { margin: 8px 0 14px; }
+#hiP { margin: 0; color: var(--soft); font-size: 17px; line-height: 1.35; }
+#hiP b { color: var(--ink); font-weight: 600; }
+#hiT { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; }
+#hiT svg { width: 18px; height: 18px; fill: currentColor; }
+#myP { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -2px 0 6px; }
+#myP p { margin: 0; color: var(--soft); font-size: 16px; }
+#myP b { color: var(--ink); font-weight: 600; }
+#myP button { flex: none; padding: 0; }
+#first h2 { margin-bottom: 2px; }
+#first > p { margin: 0; }
+#firstX { display: block; margin: 6px auto -8px; }
 #firstP { display: grid; gap: 10px; margin: 14px 0; }
 #firstP button { display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 11px 14px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); text-align: start; }
 #firstP [aria-pressed="true"] { border-color: var(--ink); }

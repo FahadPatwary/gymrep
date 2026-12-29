@@ -203,16 +203,9 @@
                 </div>
               </div>
             </div>
-            <div id="first" role="group" aria-labelledby="dayno" hidden>
-              <p class="soft">You can change it any time.</p>
-              <div id="firstP">
-                <button data-v="short"><span><b>Short</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
-                <button data-v="full"><span><b>Full</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
-                <button data-v="lib"><span><b>From the library</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
-                <button data-v="own"><span><b>My own</b><small>Start empty and add your exercises</small></span><i class="rad" aria-hidden="true"></i></button>
-              </div>
-              <button id="firstOk" class="yes"></button>
-              <button id="firstG" class="quiet" hidden>Used Gymrep before? Sign in to get it back</button>
+            <div id="hi" hidden>
+              <p id="hiP"></p>
+              <button id="hiT" class="line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5l10 6.5-10 6.5z" /></svg>Show me how it works</button>
             </div>
             <div id="tdays" class="tabs" role="group" aria-label="Choose today's workout"></div>
             <div id="hero">
@@ -222,6 +215,8 @@
               <p id="sum" role="status"></p>
               <button id="start"></button>
             </div>
+            <div id="myP" hidden><p>Your plan: <b id="myPn"></b></p><button id="myPc" class="quiet">Change plan</button></div>
+            <button id="firstG" class="quiet" hidden>Used Gymrep before? Sign in</button>
             <div id="keep" role="group" aria-labelledby="keepT" hidden>
               <h2 id="keepT">Keep your history safe?</h2>
               <p>Save it to your Google account. On a new phone, sign in and everything comes back.</p>
@@ -901,6 +896,19 @@
         <button id="cwB" class="line"></button>
         <button id="cwX" class="quiet"></button>
       </div>
+    </dialog>
+
+    <dialog id="first" aria-labelledby="firstT">
+      <h2 id="firstT">Change your plan</h2>
+      <p class="soft">You can change it again any time.</p>
+      <div id="firstP" role="group" aria-labelledby="firstT">
+        <button data-v="short"><span><b>Short</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
+        <button data-v="full"><span><b>Full</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
+        <button data-v="lib"><span><b>From the library</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
+        <button data-v="own"><span><b>My own</b><small>Start empty and add your exercises</small></span><i class="rad" aria-hidden="true"></i></button>
+      </div>
+      <button id="firstOk" class="yes"></button>
+      <button id="firstX" class="quiet">Cancel</button>
     </dialog>
 
     <dialog id="cp" aria-labelledby="cpT">

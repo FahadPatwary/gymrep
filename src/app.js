@@ -126,7 +126,7 @@
     own: [],
   };
   FIRST.full = [...FIRST.short, "Cycling", "Leg raise", "Chin-up", "Preacher curl", "Leg extension", "Machine calf raise", "Cable fly, low to high", "Dips"];
-  const planBase = (st) => (st ? base.filter((e) => FIRST[st].includes(e.name)) : base),
+  const planBase = (st) => (st ? base.filter((e) => FIRST[st].includes(e.name)).map((e) => (e.name === "Normal walking" ? { ...e, name: "Walking" } : e)) : base),
     plan0 = () => planBase(st);
   const old0 = ["squat", "bench", "row", "curl", "plank"];
   const timed = (e) => e.first === "still" || e.first === "go",
@@ -683,12 +683,12 @@
   /* one plain sentence for every moment: what to do now */
   let msg = ""; /* news about the voice, shown in Earbuds mode */
   const secsText = (n) => n + (n === 1 ? " second" : " seconds");
-  /* "rep-coach-guide": "2" = tour seen, colours not yet; "1" = both. The first set names the colours. */
+  /* "rep-coach-guide": "2" = tour seen, colours not yet; "1" = both. The first set names the colours, also for someone new who skipped the tour. */
   const GUIDE = "rep-coach-guide";
   let teach = false,
     taught = false;
   try {
-    teach = localStorage.getItem(GUIDE) === "2";
+    teach = localStorage.getItem(GUIDE) === "2" || (stAsk && !log.length && !localStorage.getItem(GUIDE));
   } catch {}
   function teachColours(on) {
     teach = on;
@@ -1711,7 +1711,7 @@
   }
   function route() {
     closeEg();
-    if ($("tour").open) $("tour").close();
+    for (const i of ["tour", "first"]) if ($(i).open) $(i).close();
     let h = location.hash.slice(1);
     try {
       h = decodeURIComponent(h);
@@ -1834,12 +1834,9 @@
       ok = sum(l, did),
       m = left(l);
     const ck = mode === "list",
-      ask = choosing(),
       /* before = nothing done yet: the card shows the workout. After that it shows the next exercise */
       before = !ok && !run && !fin,
       open1 = l.filter((x) => did(x) < x.sets).length;
-    $("dayno").textContent = ask ? "Choose your first plan" : "Today";
-    $("how2").hidden = $("tdays").hidden = $("hero").hidden = $("todayL").hidden = ask;
     $("modeName").textContent = { ear: "Earbuds", coach: "Coach me", list: "Checklist" }[mode];
     $("modeB").setAttribute("aria-label", "Way of counting: " + $("modeName").textContent);
     for (const b of $("modeM").children) b.setAttribute("aria-pressed", b.dataset.to === mode);
@@ -1856,7 +1853,7 @@
         : before
           ? numbers3([[l.length, l.length === 1 ? "exercise" : "exercises"], [sets, sets === 1 ? "set" : "sets"], [Math.max(1, left(l, true)), "minutes"]])
           : `<div class="upn">${tile(e)}<div><small>Up next</small><h2>${esc(e.name)}</h2><p>${did(e) ? `Set ${Math.min(e.sets, did(e) + 1)} of ${e.sets}, ${work(e)}` : `${e.sets} × ${work(e)}`}${timed(e) ? "" : " reps"}${kgOf(e) ? ", " + kgOf(e) : ""}</p></div>${ASK(e)}</div>`;
-    firstCard();
+    drawNew();
     /* the checklist needs no start button: the list is the workout */
     const quiet = ck && !!e && !fin;
     $("hero").classList.toggle("slim", quiet);
@@ -2103,13 +2100,24 @@
     $("ckT").focus();
   }
   $("ckX").onclick = () => $("ck").close();
-  /* a new person chooses how much to start with. The card goes away with "Use this plan", the first change to the plan or the first set */
-  const choosing = () => stAsk && !run && !log.length && !Object.keys(own).length && !Object.keys(done).length;
-  let libPick = false; /* "From the library" is chosen: the plan itself comes later */
+  /* The first visit: Today opens with the short plan ready. One line says what the app does, until the first set.
+     "Change plan" stays until the first finished workout, or until the person changes the plan. People from before version 38 have no "st" */
+  const noSets = () => !run && !log.length && !Object.keys(done).length,
+    isFirst = () => !!st && noSets(),
+    /* the starting plan can be swapped, there is nothing of the person in it yet */
+    choosing = () => stAsk && noSets() && !Object.keys(own).length;
+  let pick1 = ""; /* what is chosen in the "Change your plan" window: short, full, lib or own */
+  function drawNew() {
+    const lib = untouched() && libPlan(planId),
+      ready1 = !Object.keys(own).length;
+    $("hi").hidden = !isFirst();
+    $("hiP").innerHTML = mode === "list" ? "<b>Your gym checklist.</b> Tick each set when it is done." : "<b>Your gym coach.</b> It counts your reps and rest, out loud.";
+    $("hiT").hidden = !!seenIt();
+    $("myP").hidden = !st || !!run || !(ready1 || lib) || finished() || log.some((w) => w.d !== day);
+    $("myPn").textContent = lib ? lib.name : { short: "Short", full: "Full", own: "Empty" }[st] || "";
+  }
   function firstCard() {
-    $("first").hidden = !choosing();
-    if ($("first").hidden) return;
-    const now1 = libPick ? "lib" : st;
+    const now1 = pick1;
     for (const b of $("firstP").children) {
       const k = b.dataset.v;
       b.setAttribute("aria-pressed", k === now1);
@@ -2124,24 +2132,30 @@
   }
   $("firstP").onclick = (v) => {
     const b = v.target.closest("[data-v]");
-    if (!b || !choosing()) return;
-    libPick = b.dataset.v === "lib";
-    if (!libPick) st = b.dataset.v;
+    if (!b) return;
+    pick1 = b.dataset.v;
+    firstCard();
+  };
+  $("myPc").onclick = () => {
+    /* sets are done already, or a library plan is in use: the library keeps what was there */
+    if (!choosing()) return go("plan/lib");
+    pick1 = st;
+    firstCard();
+    $("first").showModal();
+  };
+  $("firstX").onclick = () => $("first").close();
+  $("firstOk").onclick = () => {
+    $("first").close();
+    if (pick1 === "lib") return go("plan/lib");
+    if (!choosing()) return;
+    st = pick1;
     cur = "";
     save();
     list();
     draw();
-  };
-  $("firstOk").onclick = () => {
-    if (libPick) return go("plan/lib");
-    stAsk = false;
-    save();
-    list();
-    drawIns();
     if (st === "own") return go("plan/add");
     scrollTo(0, 0);
     $("start").focus({ preventScroll: true });
-    firstTour();
   };
   $("tdays").onclick = (v) => {
     const b = v.target.closest("[data-d]");
@@ -5621,7 +5635,7 @@
       quiet = ins.n > 1 || (ins.n && Date.now() - ins.t < 14 * 864e5);
     $("insSet").hidden = gone;
     /* iPhones and in-app pages keep data apart from the installed app, so they are asked before there is much to lose */
-    $("ins").hidden = gone || quiet || !!run || choosing() || !$("keep").hidden || $("tour").open || !seenIt() || !(ios || inside || (insAsk && ins.w));
+    $("ins").hidden = gone || quiet || !!run || (isFirst() && !seenIt()) || !$("keep").hidden || $("tour").open || !(ios || inside || (insAsk && ins.w));
   }
   const IC = {
       share: '<path d="M12 15V3M8 6.5L12 3l4 3.5M8 10H5.5v11h13V10H16" />',
@@ -5710,7 +5724,7 @@
       s = GymCloud.state,
       web = /^https?:$/.test(location.protocol),
       quiet = c.n > 1 || (c.n && Date.now() - c.t < 14 * 864e5);
-    $("keep").hidden = !web || !!c.uid || inside || quiet || !!run || $("tour").open || choosing() || !(finished() || log.some((w) => w.d !== day));
+    $("keep").hidden = !web || !!c.uid || inside || quiet || !!run || $("tour").open || !(finished() || log.some((w) => w.d !== day));
     $("gBox").hidden = !web;
     /* signed in: the person's own name is the heading of Profile */
     const name = (c.uid && c.name) || "";
@@ -5720,7 +5734,7 @@
     $("pIn").hidden = !web || inside || !!c.uid;
     $("gOut").hidden = !!c.uid;
     $("gIn").hidden = !c.uid;
-    $("firstG").hidden = !web || inside || !!c.uid;
+    $("firstG").hidden = !web || inside || !!c.uid || !isFirst();
     $("priv").textContent = c.uid ? "Your data is on this device and in your Google backup. Other people using Gymrep cannot see it." : "Everything you enter is saved on this device only.";
     $("gGone").hidden = !c.gone;
     if (!c.uid) return;
@@ -5866,7 +5880,7 @@
     },
   });
 
-  /* The tour: 4 short steps on the real Today page. Shown once, and again from Settings. */
+  /* The tour: 4 short steps on the real Today page. Offered to someone new, never forced, and again from Settings. */
   const isNew = () => !run && !all().some((x) => done[x.id]),
     STEPS = [
       { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your workouts and exercises here." },
@@ -5885,8 +5899,7 @@
       } catch {}
     };
   let steps = [],
-    stepN = 0,
-    toured = false;
+    stepN = 0;
   function placeTour() {
     if (!$("tour").open) return;
     const r = steps[stepN].at().getBoundingClientRect(),
@@ -5945,7 +5958,6 @@
   }
   function openTour() {
     if ($("tour").open || document.querySelector("dialog[open]")) return;
-    toured = true;
     steps = STEPS.filter((s) => s.at()?.offsetHeight);
     $("tour").classList.remove("move");
     $("ins").hidden = true;
@@ -5953,8 +5965,7 @@
     tourStep(0);
     requestAnimationFrame(() => $("tour").classList.add("move"));
   }
-  /* someone new sees it the first time they are on Today */
-  const firstTour = () => page === "today" && !toured && !choosing() && !run && !seenIt() && openTour();
+  $("hiT").onclick = openTour;
   $("how").onclick = () => {
     addEventListener("hashchange", openTour, { once: true });
     pos.today = 0;
@@ -5975,13 +5986,13 @@
     /* Chrome can keep a closed tour over the page until its class changes */
     $("tour").classList.remove("move");
     teachColours(true);
+    drawNew();
     drawIns();
     if (page === "today") $("start").focus({ preventScroll: true });
   });
   addEventListener("resize", showStep);
   addEventListener("scroll", placeTour, { passive: true });
   document.fonts?.ready.then(placeTour);
-  addEventListener("hashchange", firstTour);
 
   const boot = () => {
     if (stAsk) save(); /* so the next visit does not look like someone from before */
@@ -5993,15 +6004,12 @@
     drawIns();
     const came = GymCloud.back();
     /* the loading screen is written in index.html. The message comes when the page can be seen */
-    bootEnd(() => {
-      welcome(came);
-      firstTour();
-    });
+    bootEnd(() => welcome(came));
   };
   const welcome = (came) => {
     if (came === "bye") tell1("Signed out. Your data was removed from this device.");
     else if (came === "join") tell1("Updated with the changes from your other device.");
-    else if (came === "new") tell1("You are signed in. Choose a plan to start.");
+    else if (came === "new") tell1("You are signed in. Your first plan is ready.");
     else if (came !== null) tell1(+came ? `Welcome back! ${count1(+came, "workout")} and your plan are here.` : "Welcome back! Your plan is here.");
   };
   cssReady(() => (hot?.ready ? hot.ready(boot) : boot(hot?.data)));
