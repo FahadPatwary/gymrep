@@ -671,10 +671,15 @@ dialog .row { margin-top: 16px; }
 .gset .row { margin-top: 10px; }
 #gDel { padding: 0; font-size: 15px; }
 #p-settings .set a[href="privacy.html"] { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); font-weight: 600; }
-#cp button { min-height: 64px; padding: 10px 14px; text-align: start; }
-#cp b { display: block; font-size: 17px; }
-#cp span { color: var(--soft); font-size: 15px; font-weight: 400; }
-#cp .stack { margin-top: 14px; }
+:is(#cp, #cw) .line { min-height: 64px; padding: 10px 14px; text-align: start; }
+:is(#cp, #cw) .line b { display: block; font-size: 17px; }
+:is(#cp, #cw) .line span { color: var(--soft); font-size: 15px; font-weight: 400; }
+:is(#cp, #cw) .stack { margin-top: 14px; }
+#cwP { line-height: 1.4; }
+#cwP b { font-weight: 600; overflow-wrap: anywhere; }
+#cwT { outline: none; }
+#cw .bad1 { border-color: #c8102e; background: #c8102e; color: #fff; }
+#cw .bad1 span { color: #fff; }
 #ins img { border-radius: 12px; }
 #ins h2 { font-size: 22px; line-height: 1.1; }
 #ins p { margin: 2px 0 0; color: var(--soft); font-size: 15px; line-height: 1.35; }

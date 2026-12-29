@@ -5166,7 +5166,7 @@
     $("gMail").textContent = c.mail || "Google account";
     const at = c.at && new Date(c.at),
       when = at && (dayKey(at) === dayKey() ? "today, " : dateText(c.at, { day: "numeric", month: "short" }) + ", ") + at.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
-    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, offline: "Waiting for internet", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "Please sign in again to go on." }[s];
+    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, soon: "New changes are backed up in a moment", offline: "Waiting for internet", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "Please sign in again to go on." }[s];
     $("gSay").classList.toggle("bad", /later|no|sign/.test(s) && s !== "work");
     $("gNow").textContent = s === "sign" ? "Sign in" : "Back up now";
     $("gNow").disabled = s === "work";
@@ -5202,7 +5202,38 @@
       }
       $("firstG").disabled = on;
     },
-    other: async (mail) => confirm(`This device was backed up to another Google account. Add its workouts to ${mail} too?`),
+    /* another account on this device: "add", "without" or nothing (cancel) */
+    other: ({ mail, was, lost }) =>
+      new Promise((ok) => {
+        const end = (v) => {
+            ok(v);
+            $("cw").close();
+          },
+          first = () => {
+            $("cwT").textContent = "Add this device's data?";
+            $("cwP").innerHTML = `This device has data from <b>${esc(was)}</b>. You are signing in as <b>${esc(mail)}</b>.`;
+            $("cwA").innerHTML = "<b>Add it to the new account</b><span>Your workouts and measurements from both are joined</span>";
+            $("cwB").innerHTML = "<b>Continue without it</b><span>Removes it from this device. The backup in the old account stays</span>";
+            $("cwX").textContent = "Cancel";
+            $("cwB").className = "line";
+            $("cwB").onclick = () => (lost.length ? warn() : end("without"));
+            $("cwX").onclick = () => end("");
+          },
+          warn = () => {
+            $("cwT").textContent = "Not everything is saved";
+            $("cwP").innerHTML = `Not in any backup yet: <b>${esc(lost.length > 1 ? lost.slice(0, -1).join(", ") + " and " + lost.at(-1) : lost[0])}</b>. If you continue without it, this is deleted for good.`;
+            $("cwB").innerHTML = "<b>Delete and continue</b><span>This cannot be undone</span>";
+            $("cwB").className = "line bad1";
+            $("cwX").textContent = "Go back";
+            $("cwB").onclick = () => end("without");
+            $("cwX").onclick = first;
+            $("cwT").focus();
+          };
+        $("cwA").onclick = () => end("add");
+        $("cw").onclose = () => ok("");
+        first();
+        $("cw").showModal();
+      }),
     /* two different plans: the person decides. true = the one from the backup */
     askPlan: (mine, there, at) =>
       new Promise((ok) => {
@@ -5218,7 +5249,10 @@
         $("cp").onclose = () => ok(false);
         $("cp").showModal();
       }),
-    reload: () => location.reload(),
+    reload: (fresh) => {
+      if (fresh) history.replaceState(null, "", "#today");
+      location.reload();
+    },
   });
 
   /* The tour: 4 short steps on the real Today page. Shown once, and again from Settings. */
@@ -5346,7 +5380,8 @@
     ready = true;
     drawIns();
     const came = GymCloud.back();
-    if (came !== null) tell1(+came ? `Welcome back! ${count1(+came, "workout")} and your plan are here.` : "Welcome back! Your plan is here.");
+    if (came === "new") tell1("You are signed in. Choose a plan to start.");
+    else if (came !== null) tell1(+came ? `Welcome back! ${count1(+came, "workout")} and your plan are here.` : "Welcome back! Your plan is here.");
     /* the loading screen is written in index.html */
     bootEnd(firstTour);
   };

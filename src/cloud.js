@@ -88,6 +88,20 @@ const GymCloud = (() => {
     },
     api = { frozen: false },
     here = () => ({ log: parse(get(LOG), []).filter(okW), plan: get(PART.plan) || "", body: get(PART.body) || "", look: get(PART.look) || "" }),
+    /* to tell later whether the plan or the measurements changed since the last backup */
+    marks = (x) => {
+      const p = parse(x.plan, {});
+      return { p: hash(planText(p) + JSON.stringify(sorted(p.wt || {}))), b: hash(JSON.stringify(sorted(parse(x.body, {}).m || []))) };
+    },
+    /* what would be lost if this phone's data went away now, in words */
+    unsaved = () => {
+      const x = here(),
+        t = todo(x),
+        w = t.put.flatMap((k) => parse(t.m[k], [])).filter((w) => (w.z || w.a) > (st.at || 0)).length,
+        now = marks(x),
+        plan = st.p ? st.p !== now.p : t.any && st.h?.head !== headHash(x);
+      return [w ? (w === 1 ? "1 workout" : w + " workouts") : t.put.length + t.out.length ? "changes in your history" : "", plan ? "changes in your plan" : "", st.b && st.b !== now.b ? "body measurements" : ""].filter(Boolean);
+    },
     headHash = (x) => hash(x.plan + "|" + x.body + "|" + x.look),
     /* what is not in the cloud yet */
     todo = (x) => {
@@ -145,13 +159,54 @@ const GymCloud = (() => {
         ? "This phone has no room for your backup."
         : "Google sign-in did not work. Please try again later.";
   async function begin(user) {
-    if (st.was && st.was !== user.uid && here().log.length && !(await ui.other(user.email || "this account"))) {
-      await lib.u.signOut(lib.auth);
-      return;
+    const x = here(),
+      some = x.log.length || Object.keys(parse(x.plan, {}).own || {}).length || parse(x.body, {}).m?.length;
+    if (st.was && st.was !== user.uid && some) {
+      const how = await ui.other({ mail: user.email || "the new account", was: st.wasMail || "another Google account", lost: unsaved() });
+      if (how === "without") return swap(user);
+      if (how !== "add") return void (await lib.u.signOut(lib.auth));
     }
-    keep({ uid: user.uid, mail: user.email || "", wait: 0, ...(st.was === user.uid ? {} : { rev: "", h: {}, at: 0 }), was: user.uid });
+    keep({ uid: user.uid, mail: user.email || "", wait: 0, ...(st.was === user.uid ? {} : { rev: "", h: {}, at: 0 }), was: user.uid, wasMail: user.email || "" });
     show();
     await sync(true);
+  }
+  /* "Continue without this phone's data": the phone gets only what the new account has, or a fresh start.
+     Everything is fetched first. If that fails, nothing on this phone changes */
+  async function swap(user) {
+    const text = {};
+    let c;
+    try {
+      const p = place(user.uid),
+        s = await lib.f.getDoc(p.head);
+      c = s.exists() ? s.data() : null;
+      if (c) (await lib.f.getDocs(p.months)).forEach((d) => (text[d.id] = d.data().d));
+    } catch (e) {
+      await lib.u.signOut(lib.auth).catch(() => {});
+      throw e;
+    }
+    const log = joinLog([], Object.values(text).flatMap((t) => parse(t, [])).filter(okW)),
+      mine = parse(get(PART.plan), {}),
+      /* voice, units and the way of counting belong to this phone and stay */
+      stay = Object.fromEntries(["mode", "chg", "ear", "sp", "tp", "auto", "snd", "voice", "who", "unit", "len"].filter((k) => k in mine).map((k) => [k, mine[k]])),
+      next = {
+        [LOG]: JSON.stringify(log),
+        [PART.plan]: JSON.stringify({ ...(c?.plan ? parse(c.plan, {}) : { st: "short", stq: true }), ...stay }),
+        [PART.body]: c?.body || "",
+      },
+      old = Object.fromEntries(Object.keys(next).map((k) => [k, get(k)]));
+    try {
+      for (const k in next) next[k] ? store.setItem(k, next[k]) : store.removeItem(k);
+    } catch (e) {
+      for (const k in old) old[k] === null ? store.removeItem(k) : store.setItem(k, old[k]);
+      await lib.u.signOut(lib.auth).catch(() => {});
+      throw e;
+    }
+    api.frozen = true;
+    keep({ uid: user.uid, mail: user.email || "", was: user.uid, wasMail: user.email || "", wait: 0, rev: c?.rev || "", at: c?.at || 0, h: c ? { head: "", ...Object.fromEntries(Object.entries(text).map(([k, t]) => [k, hash(t)])) } : {}, ...marks(here()) });
+    try {
+      sessionStorage.setItem(BACK, c ? String(log.length) : "new");
+    } catch {}
+    ui.reload(!c);
   }
 
   /* ---------- backing up and bringing back ---------- */
@@ -242,7 +297,7 @@ const GymCloud = (() => {
         return true;
       });
     if (!ok) return false;
-    keep({ rev: next.rev, at: next.at, h: { head: headHash(x), ...Object.fromEntries(Object.entries(t.m).map(([k, d]) => [k, hash(d)])) } });
+    keep({ rev: next.rev, at: next.at, h: { head: headHash(x), ...Object.fromEntries(Object.entries(t.m).map(([k, d]) => [k, hash(d)])) }, ...marks(x) });
     err = "";
     last = Date.now();
     return true;
@@ -256,6 +311,8 @@ const GymCloud = (() => {
 
   /* ---------- leaving ---------- */
   async function signOut() {
+    /* the last changes go up first, so nothing is left only on this phone */
+    if (navigator.onLine && todo(here()).any) await sync();
     try {
       await load();
       await lib.u.signOut(lib.auth);
@@ -282,7 +339,7 @@ const GymCloud = (() => {
     } catch {
       return ui.say("The backup was not deleted. Check your internet and try again.");
     }
-    keep({ uid: "", mail: "", was: "", rev: "", h: {}, at: 0 });
+    keep({ uid: "", mail: "", was: "", wasMail: "", rev: "", h: {}, at: 0 });
     show();
     ui.say("Your Google backup is deleted. Everything is still on this device.");
   }
@@ -290,7 +347,7 @@ const GymCloud = (() => {
   /* st and state are read fresh every time, so they can not go through Object.assign */
   Object.defineProperties(api, {
     st: { get: () => st },
-    state: { get: () => (!st.uid ? "out" : work ? "work" : err ? err : !navigator.onLine && todo(here()).any ? "offline" : st.at ? "ok" : "work") },
+    state: { get: () => (!st.uid ? "out" : work ? "work" : err ? err : todo(here()).any ? (navigator.onLine ? "soon" : "offline") : "ok") },
   });
   return Object.assign(api, {
     test: { months, joinLog, joinBody, samePlan, hash },
