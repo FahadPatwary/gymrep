@@ -177,9 +177,12 @@ input, select { display: block; width: 100%; margin-top: 4px; padding: 0 12px; b
 #pdays, #tdays { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .dm { line-height: 1.05; font-size: 20px !important; }
 .dm small { display: block; font-size: 12px; font-weight: 500; }
+#pdays button, #tdays button { padding-inline: 2px; }
+#pdays b, #tdays b { white-space: nowrap; }
+@media (max-width: 359px) { .dm small { font-size: 11px; } #pdays b:not(.dm), #tdays b:not(.dm) { font-size: 15px; } }
 .lab { display: block; margin: 14px 0 6px; font-weight: 500; font-size: 15px; }
 .f .lab { margin: 0 0 4px; }
-.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 6px; }
 .days button { min-height: 48px; padding: 4px 5px; border: 2px solid var(--line); background: var(--card); line-height: 1.2; }
 .days b { display: block; font-weight: 600; font-size: 16px; }
 .days span { display: block; overflow: hidden; color: var(--soft); font-size: 13px; font-weight: 400; white-space: nowrap; text-overflow: ellipsis; }

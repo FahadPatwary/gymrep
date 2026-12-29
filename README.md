@@ -28,13 +28,13 @@ Counting reps, holding the weight and timing the rest is a lot to think about in
   <tr>
     <td align="center"><img src="docs/example.png" alt="Moving example of the lat pulldown with three steps" width="100%"></td>
     <td align="center"><img src="docs/timer.png" alt="Full-screen cardio timer" width="100%"></td>
-    <td align="center"><img src="docs/plan.png" alt="Training plan for day 1" width="100%"></td>
+    <td align="center"><img src="docs/plan.png" alt="Training plan for workout 1" width="100%"></td>
     <td align="center"><img src="docs/progress.png" alt="Chart of the weights lifted for one exercise" width="100%"></td>
   </tr>
   <tr>
     <td align="center" valign="top">Tap <b>?</b> to see how an exercise is done.</td>
     <td align="center" valign="top">Big numbers you can read from the treadmill.</td>
-    <td align="center" valign="top">Plan 1 to 7 training days.</td>
+    <td align="center" valign="top">Plan 1 to 7 workouts and choose your days a week.</td>
     <td align="center" valign="top">Watch your weights go up.</td>
   </tr>
 </table>

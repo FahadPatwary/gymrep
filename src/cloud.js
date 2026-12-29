@@ -65,7 +65,7 @@ const GymCloud = (() => {
     plainBody = ({ on, x, ...b }) => JSON.stringify(b),
     sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x),
     /* only what makes a plan a plan: not the voice, not today's sets */
-    planText = (p) => JSON.stringify(sorted({ st: p.st || "", own: p.own || {}, nd: p.nd || 3, names: p.names || {}, gord: p.gord || 0 })),
+    planText = (p) => JSON.stringify(sorted({ st: p.st || "", own: p.own || {}, nd: p.nd || 3, names: p.names || {}, gord: p.gord || 0, ...(p.wd ? { wd: p.wd } : {}) })),
     /* a phone that never changed the order of the muscles has not saved it: that is not a different plan */
     samePlan = (a, b) => planText({ ...a, gord: a.gord || b.gord }) === planText({ ...b, gord: b.gord || a.gord }),
     same = (a, b) => a === b || (!!a && !!b && JSON.stringify(sorted(parse(a, 0))) === JSON.stringify(sorted(parse(b, 1)))),
@@ -358,7 +358,7 @@ const GymCloud = (() => {
       changed = x.log.filter((w) => st.h?.[monthOf(w)] !== hash(local[monthOf(w)])),
       log = joinLog(changed, there.log).filter((w) => !(dead[w.a] >= stamp(w))),
       wt = st.pw && wtHash(mine) === st.pw ? plan.wt || {} : take ? { ...mine.wt, ...plan.wt } : { ...plan.wt, ...mine.wt },
-      now = take ? { ...mine, ...Object.fromEntries(["st", "stq", "own", "nd", "names", "gord"].map((k) => [k, plan[k]])) } : mine,
+      now = take ? { ...mine, ...Object.fromEntries(["st", "stq", "own", "nd", "wd", "names", "gord"].map((k) => [k, plan[k]])) } : mine,
       body = !c.body || (!x.body && bodyHash(c.body) === bodyHash("")) ? x.body : cb.on && st.b && bodyHash(x.body) === st.b ? plainBody(cb) : plainBody(joinBody(parse(x.body, {}), cb, dead)),
       next = {
         [LOG]: JSON.stringify(log),

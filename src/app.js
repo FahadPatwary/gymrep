@@ -9,7 +9,7 @@
         d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate()
       );
     };
-  /* Exercise: g group, d days it shows on ('0' = every day), first = kind: down | up | one (steady) | still | go (timers use hold), v = word for the lift */
+  /* Exercise: g group, d the workouts it is in ('0' = every workout), first = kind: down | up | one (steady) | still | go (timers use hold), v = word for the lift */
   const G = [
     "Warm-up",
     "Cardio",
@@ -136,7 +136,8 @@
     done = {},
     cur = "",
     dn = 1,
-    nd = 3 /* how many training days the plan has, 1 to 7 */,
+    nd = 3 /* how many different workouts the plan has, 1 to 7. They are done in turn, not tied to weekdays */,
+    perWeek = 0 /* on how many days a week the person wants to train; 0 = as many as there are workouts */,
     mode = "ear",
     chg = 30,
     snd = true,
@@ -171,6 +172,7 @@
     for (const k in s.names || {}) if (DAYS[k] && s.names[k] && (s.auto || s.names[k] !== DAYS[k])) ownNames[k] = String(s.names[k]);
     if (s.gord?.length === G.length && G.every((g) => s.gord.includes(g))) gord = s.gord;
     nd = Math.min(7, Math.max(1, Math.round(+s.nd) || 3));
+    perWeek = Math.min(7, Math.max(0, Math.round(+s.wd) || 0));
     dn = Math.min(s.dn || 1, nd);
     done = s.done || {};
     wt = s.wt || {};
@@ -220,8 +222,10 @@
     }
   }
   function roll() {
-    const m = [...plan0(), ...Object.values(own)];
-    if (m.some((e) => e.d === String(dn) && done[e.id]))
+    /* on a new day the next workout comes up, once something of the current one was done.
+       A warm-up that is in every workout does not count, an exercise shared by two of them does */
+    const m = [...plan0().map((e) => ({ ...e, ...own[e.id] })), ...Object.values(own)];
+    if (m.some((e) => e.d && e.d !== "0" && e.d.includes(dn) && done[e.id]))
       dn = (dn % nd) + 1;
     done = {};
     cur = "";
@@ -242,6 +246,7 @@
           cur,
           dn,
           nd,
+          wd: perWeek || undefined,
           mode,
           chg,
           ear: 1,
@@ -1806,7 +1811,7 @@
       dayKeys()
         .map(
           (k) =>
-            `<button data-d="${k}" aria-pressed="${+k === sel}">${nd > 4 ? `<b class="dm"><small>Day</small> ${k}</b>` : `<b>Day ${k}</b>`}${withNames ? esc(dayName(k)) : ""}</button>`,
+            `<button data-d="${k}" aria-pressed="${+k === sel}">${nd > 5 ? `<b aria-label="Workout ${k}">${k}</b>` : nd > 3 ? `<b class="dm"><small>Workout</small> ${k}</b>` : `<b>Workout ${k}</b>`}${withNames ? esc(dayName(k)) : ""}</button>`,
         )
         .join("");
   /* Groups fold. Wide screens show them all; phones show only the current one. Tapping a heading overrides that. */
@@ -1828,13 +1833,13 @@
     const sets = sum(l, (x) => x.sets),
       ok = sum(l, did),
       m = left(l);
-    $("dayno").textContent = `Today, day ${dn} of your plan`;
+    $("dayno").textContent = nd > 1 ? `Today, workout ${dn} of ${nd}` : "Today";
     $("dayname").textContent = dayName(dn);
     $("tdays").innerHTML = dayTabs(dn);
     $("prog").innerHTML = `<i style="width:${sets ? (100 * ok) / sets : 0}%"></i>`;
     $("sum").textContent = `${ok} of ${sets} sets done${m ? `, about ${m} minutes left` : ""}`;
     $("card").innerHTML = !e
-      ? "<div><h2>No exercises yet</h2><p>Add some to this day to begin.</p></div>"
+      ? "<div><h2>No exercises yet</h2><p>Add some to this workout to begin.</p></div>"
       : fin
         ? `${tile(e)}<div><small>Workout done</small><h2>Well done!</h2><p>You finished every set for today.</p></div>`
         : `${tile(e)}<div><small>${ok ? "Up next" : "First up"}</small><h2>${esc(e.name)}</h2><p>${esc(full(e))}${done[e.id] ? `, ${did(e)} done` : ""}</p></div>${ASK(e)}`;
@@ -1882,7 +1887,7 @@
     if ($("first").hidden) return;
     for (const b of $("firstP").children) b.setAttribute("aria-pressed", b.dataset.v === st);
     const n = all().length;
-    $("firstT").textContent = n ? `${count1(n, "exercise")} a day, about ${Math.round(dayKeys().reduce((a, k) => a + left(planOf(k)), 0) / nd / 5) * 5} minutes. You can change it later in Plan.` : "Start empty and add only the exercises you want.";
+    $("firstT").textContent = n ? `${count1(n, "exercise")} in each workout, about ${Math.round(dayKeys().reduce((a, k) => a + left(planOf(k)), 0) / nd / 5) * 5} minutes. You can change it later in Plan.` : "Start empty and add only the exercises you want.";
     $("firstOk").textContent = n ? "Use this plan" : "Add exercises";
   }
   $("firstP").onclick = (v) => {
@@ -1905,7 +1910,7 @@
   $("tdays").onclick = (v) => {
     const b = v.target.closest("[data-d]");
     if (!b) return;
-    if (run) return tell1("Finish or stop the set or rest before switching day.");
+    if (run) return tell1("Finish or stop the set or rest before switching workout.");
     dn = +b.dataset.d;
     cur = "";
     cur = ex()?.id;
@@ -1953,7 +1958,7 @@
           `<li class="grp"><div class="g"><h3>${g}</h3>${moving ? arrows("data-mg", g, g, gi, gs.length) : `<button class="gsel quiet" data-sg="${g}"></button>`}</div><ul>` +
           x
             .map((e, i) => {
-              const words = `<i class="tick" aria-hidden="true"></i>${tile(e)}<span><b>${esc(e.name)}</b>${esc(full(e))}${e.d === "0" ? ", every day" : ""}</span>`;
+              const words = `<i class="tick" aria-hidden="true"></i>${tile(e)}<span><b>${esc(e.name)}</b>${esc(full(e))}${e.d === "0" ? ", every workout" : ""}</span>`;
               return `<li class="${e.id === sub ? "on" : ""}">${moving ? `<div class="pick">${words}</div>${arrows("data-mv", e.id, e.name, i, x.length)}` : `<button class="bin" data-bin="${esc(e.id)}" aria-label="Delete ${esc(e.name)}" hidden>${BIN}</button><button class="pick chev" data-e="${esc(e.id)}">${words}</button>`}</li>`;
             })
             .join("") +
@@ -1972,7 +1977,7 @@
       : sel
         ? "Tap exercises to select them."
         : !l.length
-          ? "No exercises on this day yet. Tap Add exercises."
+          ? "No exercises in this workout yet. Tap Add exercises."
           : `${count1(l.length, "exercise")}. Tap one to change it. ${matchMedia("(pointer: coarse)").matches ? "Press and hold to select several, or swipe one to delete it." : "Use More to select several."}`;
     sel ? (document.body.dataset.sel = "") : delete document.body.dataset.sel;
     $("selbar").hidden = !sel;
@@ -2217,11 +2222,11 @@
     (again.find((y) => y.dataset.by === b.dataset.by && !y.disabled) || again.find((y) => !y.disabled))?.focus();
   };
   $("rename").onclick = () => {
-    $("renT").textContent = "Rename day " + pd;
+    $("renT").textContent = "Rename workout " + pd;
     $("renI").value = dayName(pd);
     $("renI").placeholder = autoName(pd);
     $("renAuto").hidden = !ownNames[pd];
-    $("renTip").textContent = ownNames[pd] ? "This is your own name for the day." : "This name follows your exercises. Type your own to keep it fixed.";
+    $("renTip").textContent = ownNames[pd] ? "This is your own name for the workout." : "This name follows your exercises. Type your own to keep it fixed.";
     $("ren").showModal();
     $("renI").select();
   };
@@ -2702,8 +2707,10 @@
       const bullet = /^\s*([-*•·–—]|\d+[.)])\s+/.test(raw),
         line = raw.replace(/\*+/g, (s, at) => (/\d\s*$/.test(raw.slice(0, at)) && /^\s*\d/.test(raw.slice(at + s.length)) ? s : "")).replace(/^\s*([-•·–—]+|\d+[.)])\s+/, "").replace(/_/g, " ").trim();
       if (!/[\p{L}]/u.test(line)) continue;
-      let m = line.match(/^(?:day|workout|session)\s*(\d+)\b\s*[:.,–—()-]*\s*(.*?)\)?$/i);
+      /* "Day 1", "Workout 2: Back", and with letters as many trainers write it: "Workout A - Push" */
+      let m = line.match(/^(?:day|workout|session)\s*(\d+\b|[a-g](?=\s*(?:$|[:.,–—()-])))\s*[:.,–—()-]*\s*(.*?)\)?$/i);
       if (m) {
+        if (/[a-g]/i.test(m[1])) m[1] = m[1].toLowerCase().charCodeAt(0) - 96;
         if (+m[1] < 1 || +m[1] > 7) {
           k = "x";
           skipped.push(line);
@@ -2829,9 +2836,9 @@
     pasted = "",
     chosen = new Map() /* name key: { name, over } */;
   const dayWords = (d) => {
-      if (d === "0") return "every day";
+      if (d === "0") return "every workout";
       const l = [...d].filter((k) => +k <= nd);
-      return l.length > 2 ? l.length + " days" : l.map((k) => "Day " + k).join(" and ");
+      return l.length > 2 ? l.length + " workouts" : l.map((k) => "Workout " + k).join(" and ");
     },
     goalNow = () => GOALS.find((x) => x[0] === aGoal)[2],
     chosenEx = (c) => withNumbers(tplOf(c.name), c.over, goalNow()),
@@ -3061,12 +3068,12 @@
       : ks
           .map((k) => {
             const d = read1.days[k];
-            return `<h3>${k === "?" ? `For ${dayWords(aDays)}` : `Day ${k}${d.name ? ": " + esc(d.name) : ""}`}</h3><ul class="plain">${d.l.map((x) => ((e) => `<li><b>${esc(e.name)}</b><span>${numbers(e)}${x.over.w && !timed(e) ? ", " + fmtW(x.over.w) : ""}, ${e.g}</span></li>`)(withNumbers(tplOf(x.name, x.g), x.over))).join("")}</ul>`;
+            return `<h3>${k === "?" ? `For ${dayWords(aDays)}` : `Workout ${k}${d.name ? ": " + esc(d.name) : ""}`}</h3><ul class="plain">${d.l.map((x) => ((e) => `<li><b>${esc(e.name)}</b><span>${numbers(e)}${x.over.w && !timed(e) ? ", " + fmtW(x.over.w) : ""}, ${e.g}</span></li>`)(withNumbers(tplOf(x.name, x.g), x.over))).join("")}</ul>`;
           })
           .join("") + (read1.skipped.length ? `<p class="tip"><b>Not added, no exercise found:</b> ${esc(read1.skipped.slice(0, 6).join("; "))}${read1.skipped.length > 6 ? ` and ${read1.skipped.length - 6} more` : ""}</p>` : "");
     $("aPut").disabled = $("aSwap").disabled = !n;
     $("aPut").textContent = n ? `Add ${count1(n, "exercise")}` : "Add";
-    $("aSwap").textContent = withDays && ks.length > 1 ? "Replace these days" : "Replace this day";
+    $("aSwap").textContent = withDays && ks.length > 1 ? "Replace these workouts" : "Replace this workout";
     drawCount();
   }
   $("aText").oninput = drawPaste;
@@ -3107,9 +3114,9 @@
   /* ---------- CHOOSING DAYS ---------- */
   function dayChips(id, d) {
     $(id).innerHTML =
-      `<button type="button" data-k="0" aria-pressed="${d === "0"}"><b>Every day</b></button>` +
+      `<button type="button" data-k="0" aria-pressed="${d === "0"}"><b>Every workout</b></button>` +
       dayKeys()
-        .map((k) => `<button type="button" data-k="${k}" aria-pressed="${d !== "0" && d.includes(k)}"><b>Day ${k}</b><span>${esc(dayName(k))}</span></button>`)
+        .map((k) => `<button type="button" data-k="${k}" aria-pressed="${d !== "0" && d.includes(k)}"><b>Workout ${k}</b><span>${esc(dayName(k))}</span></button>`)
         .join("");
   }
   /* at least one day stays chosen */
@@ -3151,7 +3158,7 @@
       $("beD").innerHTML = dayKeys()
         .map((k) => {
           const on = l.every((e) => visDays(e).includes(k));
-          return `<button type="button" data-k="${k}" aria-pressed="${on || beDays.includes(k)}"${on ? " disabled" : ""}><b>Day ${k}</b><span>${on ? "Already there" : esc(dayName(k))}</span></button>`;
+          return `<button type="button" data-k="${k}" aria-pressed="${on || beDays.includes(k)}"${on ? " disabled" : ""}><b>Workout ${k}</b><span>${on ? "Already there" : esc(dayName(k))}</span></button>`;
         })
         .join("");
     };
@@ -3195,7 +3202,17 @@
   $("beN").onchange = () => ["beL", "beH", "beU"].forEach((i) => ($(i).disabled = $("beN").checked));
   $("beX").onclick = () => $("be").close();
 
-  /* ---------- HOW MANY TRAINING DAYS (in Settings) ---------- */
+  /* ---------- HOW MANY WORKOUTS, AND HOW MANY DAYS A WEEK (in Settings) ----------
+     Two different things: a plan of 3 workouts can be trained on 5 days a week (1, 2, 3, 1, 2, then 3...) */
+  const weekGoal = () => perWeek || nd;
+  function setWeek(n) {
+    perWeek = clampN(n, 1, 7);
+    save();
+    list();
+    draw();
+  }
+  $("goUp").onclick = () => setWeek(weekGoal() + 1);
+  $("goDown").onclick = () => setWeek(weekGoal() - 1);
   function setDays(n) {
     if (run) return tell1("Finish or stop the set or rest before changing this.");
     n = clampN(n, 1, 7);
@@ -3207,7 +3224,7 @@
     save();
     list();
     draw();
-    tell1(lost ? `Day ${n + 1} is hidden. Its exercises are kept and come back if you add the day again.` : `${count1(n, "training day")}.`);
+    tell1(lost ? `Workout ${n + 1} is hidden. Its exercises are kept and come back if you add it again.` : `${count1(n, "workout")} in your plan.`);
   }
   $("ndUp").onclick = () => setDays(nd + 1);
   $("ndDown").onclick = () => setDays(nd - 1);
@@ -3224,8 +3241,8 @@
     const n = many.map((e) => e.name),
       who1 = n.length < 4 ? n.join(n.length === 2 ? " and " : ", ") : n.slice(0, 2).join(", ") + ` and ${n.length - 2} others`;
     $("shT").textContent = l.length === 1 ? `Delete ${l[0].name}?` : `Delete ${l.length} exercises?`;
-    $("shP").textContent = `${who1} ${n.length > 1 ? "are" : "is"} also on other days. Where do you want to delete ${n.length > 1 ? "them" : "it"}?`;
-    $("shDay").textContent = "Only day " + pd;
+    $("shP").textContent = `${who1} ${n.length > 1 ? "are" : "is"} also in other workouts. Where do you want to delete ${n.length > 1 ? "them" : "it"}?`;
+    $("shDay").textContent = "Only workout " + pd;
     $("shDay").onclick = () => ($("sh").close(), remove(l, pd));
     $("shAll").onclick = () => ($("sh").close(), remove(l));
     $("sh").showModal();
@@ -3246,7 +3263,7 @@
     if (sel) endSel();
     if (closing) go("plan", from);
     else if (from) history.back();
-    offerUndo(`${l.length === 1 ? l[0].name : l.length + " exercises"} deleted${only ? " from day " + only : ""}.`, () => {
+    offerUndo(`${l.length === 1 ? l[0].name : l.length + " exercises"} deleted${only ? " from workout " + only : ""}.`, () => {
       cur = curWas;
       put(...l);
     });
@@ -3295,7 +3312,7 @@
     daysOut()
       .map(
         (d) =>
-          `DAY ${d.k}: ${d.name}\n\n` +
+          `WORKOUT ${d.k}: ${d.name}\n\n` +
           d.g
             .map(([g, x]) => `${g}\n` + x.map((e) => `- ${e.name}: ${[`${e.sets} × ${work(e)}`, kgOf(e), e.rest && "rest " + span(e.rest)].filter(Boolean).join(", ")}`).join("\n"))
             .join("\n\n"),
@@ -3317,7 +3334,7 @@
   };
   function exDraw() {
     const day = planOf(pd).length;
-    $("exScope").innerHTML = `<button data-s="day" aria-pressed="${!exAll}"${day ? "" : " disabled"}><b>This day</b>${esc(dayName(pd))}</button><button data-s="all" aria-pressed="${exAll}"><b>Whole plan</b>${count1(dayKeys().filter((k) => planOf(k).length).length, "day")}</button>`;
+    $("exScope").innerHTML = `<button data-s="day" aria-pressed="${!exAll}"${day ? "" : " disabled"}><b>This workout</b>${esc(dayName(pd))}</button><button data-s="all" aria-pressed="${exAll}"><b>Whole plan</b>${count1(dayKeys().filter((k) => planOf(k).length).length, "workout")}</button>`;
     const text = exKind === "text";
     $("exText").hidden = !text;
     if (text) $("exText").textContent = planText();
@@ -3377,7 +3394,7 @@
       },
     );
   };
-  const pdfFile = () => new File([makePdf(planSheets(daysOut()))], exAll ? "workout-plan.pdf" : `workout-plan-day-${pd}.pdf`, { type: "application/pdf" });
+  const pdfFile = () => new File([makePdf(planSheets(daysOut()))], exAll ? "workout-plan.pdf" : `workout-${pd}.pdf`, { type: "application/pdf" });
   function savePdf(f = pdfFile()) {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(f);
@@ -3407,7 +3424,7 @@
         pages.push((p = []));
         box(0, 0, 595, 92, "#1c1c1f");
         box(L, 88, 40, 4, inkY);
-        text(L, 36, `DAY ${d.k}${more ? ", CONTINUED" : ""}`, 12, inkY, 400, 1);
+        text(L, 36, `WORKOUT ${d.k}${more ? ", CONTINUED" : ""}`, 12, inkY, 400, 1);
         text(L, 66, d.name, 25, "#ffffff", R - L, 1);
         ["Exercise", "Sets", "Reps or time", "Rest", "Weight"].forEach((t, i) => text(COL[i], 118, t, 9.5, SOFT, 90));
         box(L, 126, R - L, 1, INK);
@@ -4061,8 +4078,9 @@
       now1 = last && dayKey(new Date(last.a)) === dayKey() ? dayPart(last) : [0, 0],
       half = Math.ceil(now1[1] / 2);
     /* extra days are welcome, but nobody needs to read "4 of 3" */
-    $("wkN").textContent = n > nd ? `${n} training days this week` : `${n} of ${count1(nd, "training day")} this week`;
-    $("pRing").style.strokeDasharray = `${Math.min(100, (100 * n) / nd)} 100`;
+    const goal = weekGoal();
+    $("wkN").textContent = n > goal ? `${n} training days this week` : `${n} of ${count1(goal, "training day")} this week`;
+    $("pRing").style.strokeDasharray = `${Math.min(100, (100 * n) / goal)} 100`;
     $("pRing").style.opacity = n ? 1 : 0;
     $("wkT").textContent = now1[0] ? `Today: ${now1[0]} of ${now1[1]} sets. ${now1[0] < half ? `Counts from ${half}.` : now1[0] < now1[1] ? "Well done, it counts!" : "All done!"}` : last ? `Last: ${last.name}, ${shortDay(dayKey(new Date(last.a)))}` : "Your training days will show here.";
     const html = days
@@ -4884,6 +4902,9 @@
     const pick = (i, now) => {
       for (const b of $(i).children) b.setAttribute("aria-pressed", b.dataset.v === String(now));
     };
+    $("goN").textContent = weekGoal();
+    $("goDown").disabled = weekGoal() < 2;
+    $("goUp").disabled = weekGoal() > 6;
     $("ndN").textContent = nd;
     $("ndDown").disabled = nd < 2;
     $("ndUp").disabled = nd > 6;
@@ -5255,7 +5276,7 @@
   const planSay = (p) => {
     const n = Math.min(7, Math.max(1, +p.nd || 3)),
       l = Object.entries(p.own || {}).filter(([, e]) => !e.gone).length;
-    return `${count1(n, "training day")}${l ? `, ${count1(l, "exercise")} changed or added` : p.st ? `, the ${{ short: "Short", full: "Full", own: "empty" }[p.st]} plan` : ""}`;
+    return `${count1(n, "workout")}${p.wd ? `, ${count1(+p.wd, "day")} a week` : ""}${l ? `, ${count1(l, "exercise")} changed or added` : p.st ? `, the ${{ short: "Short", full: "Full", own: "empty" }[p.st]} plan` : ""}`;
   };
   GymCloud.start({
     /* new data waits for the end of the set, and until a window or a form with changes is closed */
@@ -5319,7 +5340,7 @@
   /* The tour: 4 short steps on the real Today page. Shown once, and again from Settings. */
   const isNew = () => !run && !all().some((x) => done[x.id]),
     STEPS = [
-      { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your days and exercises here." },
+      { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your workouts and exercises here." },
       { at: () => document.querySelector("#card .ask") || document.querySelector("#list .ask"), t: () => "Not sure how?", p: () => "Tap ? to see the move." },
       {
         at: () => $("how2"),
