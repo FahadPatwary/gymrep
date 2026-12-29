@@ -261,6 +261,7 @@ const GymCloud = (() => {
   /* "Continue without this phone's data". Everything is fetched first. If that fails, nothing on this phone changes */
   async function swap(user, who) {
     let c, t, log;
+    ui.cover("Changing account…");
     try {
       const p = place(user.uid),
         s = await lib.f.getDoc(p.head);
@@ -269,6 +270,7 @@ const GymCloud = (() => {
       log = joinLog([], t.log);
       replace(c, log);
     } catch (e) {
+      ui.uncover();
       await lib.u.signOut(lib.auth).catch(() => {});
       throw e;
     }
@@ -276,7 +278,7 @@ const GymCloud = (() => {
     keep({ ...who, kill: 0, rev: c?.rev || "", at: c?.at || 0, b: b.on ? bodyHash(c.body) : "", dl: { ...t.dead, ...b.x }, dp: {}, h: c ? { head: "", ...Object.fromEntries(Object.entries(t.text).map(([k, t]) => [k, hash(t)])) } : {} });
     keep(marks(here()));
     back(c ? String(log.length) : "new");
-    ui.reload(!c);
+    ui.reload("Changing account…", !c);
   }
 
   /* ---------- backing up and bringing back ---------- */
@@ -380,7 +382,7 @@ const GymCloud = (() => {
     if (!news.length) return false;
     api.frozen = true; /* the running page still has the old data: it must not save it again */
     back(first ? String(log.length) : "join");
-    ui.reload();
+    ui.reload(first ? "Getting your workouts…" : "Updating your workouts…");
     return true;
   }
   /* writes only the months that changed. False = another device was faster */
@@ -460,7 +462,7 @@ const GymCloud = (() => {
     }
     if (remove) {
       back("bye");
-      return ui.reload(true);
+      return ui.reload("Signing out…", true);
     }
     show();
     ui.say("Signed out. Everything is still on this device.");

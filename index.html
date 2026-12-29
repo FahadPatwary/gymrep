@@ -45,6 +45,11 @@
       #boot.end .arc { animation: none; stroke-dasharray: 100 100; }
       .again #boot { background: light-dark(#f4f4f5, #131315); color: light-dark(#5b5b60, #adadb3); }
       .again #boot svg { animation: late 0.2s 0.4s backwards; }
+      /* the soft cover: hides the page while it loads again with other data. --d: how long the logo is moving already */
+      #boot.veil svg { animation: none; }
+      #boot.veil .arc { animation: turn 1.8s var(--d, 0s) linear infinite; }
+      #boot.veil .lift { animation-delay: var(--d, 0s); }
+      #boot.veil #bootT { animation: none; font-size: 18px; }
       @keyframes arc { from { stroke-dasharray: 0 100; } }
       @keyframes turn { to { transform: rotate(270deg); } }
       @keyframes lift { 0%, 100% { transform: none; } 35%, 50% { transform: translateY(-16px); } }
@@ -88,28 +93,78 @@
         const el = document.getElementById("boot"),
           css = document.getElementById("css"),
           app = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+        const SOFT = "rep-coach-soft",
+          root = document.documentElement,
+          rest = (on) => document.querySelectorAll("main, nav").forEach((e) => (e.inert = on)),
+          words = (t) => {
+            el.setAttribute("aria-label", t);
+            (el.querySelector("#bootT") || el).textContent = t;
+          };
         let old = false,
-          shown = true;
+          shown = true,
+          soft = null /* { t: text, at: when the cover came } */;
         try {
           old = !!localStorage.getItem("rep-coach-guide");
         } catch {}
         const quick = old && !app;
-        if (quick) document.documentElement.className = "again";
+        /* the page was loaded again behind the soft cover: go on with the same picture */
+        try {
+          soft = JSON.parse(sessionStorage.getItem(SOFT));
+          sessionStorage.removeItem(SOFT);
+          if (soft && !(Math.abs(Date.now() - soft.at) < 15000)) soft = null;
+        } catch {}
+        if (soft) {
+          words(soft.t);
+          el.classList.add("veil");
+          el.style.setProperty("--d", soft.at - Date.now() + "ms");
+        }
+        if (quick || soft) root.classList.add("again");
         /* under an iPhone status bar the page starts lower than the still picture: move the logo up to match */
         if (navigator.standalone) el.style.setProperty("--lift", -Math.max(0, Math.min(70, screen.height - innerHeight)) + "px");
         const gone = () => {
           if (!shown) return;
           shown = false;
           el.remove();
-          document.documentElement.classList.remove("again");
+          root.classList.remove("again");
+        };
+        const leave = (next) => {
+          el.classList.add("end");
+          setTimeout(() => (gone(), next?.()), 260);
+        };
+        /* softCover(text): the page fades into a calm screen. softCover.load(text): and is loaded again behind it.
+           softCover.off(): back to the same page, when something did not work */
+        window.softCover = (text) => {
+          words(text);
+          if (shown) return;
+          shown = true;
+          soft = { at: Date.now() };
+          root.classList.add("again");
+          el.className = "veil end";
+          el.style.setProperty("--d", "0s");
+          document.body.append(el);
+          rest(true);
+          el.offsetWidth; /* start from invisible */
+          el.classList.remove("end");
+        };
+        softCover.load = (text) => {
+          softCover(text);
+          setTimeout(() => {
+            try {
+              sessionStorage.setItem(SOFT, JSON.stringify({ t: text, at: soft?.at || Date.now() }));
+            } catch {}
+            location.reload();
+          }, Math.max(0, 300 - (Date.now() - (soft?.at || 0))));
+        };
+        softCover.off = () => {
+          rest(false);
+          leave();
         };
         /* the full logo needs 1.4 seconds the first time; later the app only waits for a short moment */
         window.bootEnd = (next) => {
+          /* together about 1 second, so the words can be read */
+          if (soft) return setTimeout(leave, Math.max(0, 850 - (Date.now() - soft.at)), next);
           if (quick) return gone(), next();
-          setTimeout(() => {
-            el.classList.add("end");
-            setTimeout(() => (gone(), next()), 260);
-          }, Math.max(0, (old ? 500 : 1400) - performance.now()));
+          setTimeout(leave, Math.max(0, (old ? 500 : 1400) - performance.now()), next);
         };
         window.cssReady = (next) => {
           if (css.media === "all") return next();

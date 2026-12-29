@@ -5253,7 +5253,8 @@
     return `${count1(n, "training day")}${l ? `, ${count1(l, "exercise")} changed or added` : p.st ? `, the ${{ short: "Short", full: "Full", own: "empty" }[p.st]} plan` : ""}`;
   };
   GymCloud.start({
-    busy: () => !!run,
+    /* new data waits for the end of the set, and until a window or a form with changes is closed */
+    busy: () => !!run || dirty || !!document.querySelector("dialog[open]"),
     say: tell1,
     changed: () => ready && drawIns(),
     connecting: (on) => {
@@ -5296,9 +5297,17 @@
         $("cp").onclose = () => ok(false);
         $("cp").showModal();
       }),
-    reload: (fresh) => {
+    /* the page loads again behind the soft cover (index.html) */
+    cover: (text) => softCover(text),
+    uncover: () => softCover.off(),
+    reload: (text, fresh) => {
       if (fresh) history.replaceState(null, "", "#today");
-      location.reload();
+      /* the data is saved already: an animation must never be in its way */
+      try {
+        softCover.load(text);
+      } catch {
+        location.reload();
+      }
     },
   });
 
@@ -5427,12 +5436,17 @@
     ready = true;
     drawIns();
     const came = GymCloud.back();
+    /* the loading screen is written in index.html. The message comes when the page can be seen */
+    bootEnd(() => {
+      welcome(came);
+      firstTour();
+    });
+  };
+  const welcome = (came) => {
     if (came === "bye") tell1("Signed out. Your data was removed from this device.");
     else if (came === "join") tell1("Updated with the changes from your other device.");
     else if (came === "new") tell1("You are signed in. Choose a plan to start.");
     else if (came !== null) tell1(+came ? `Welcome back! ${count1(+came, "workout")} and your plan are here.` : "Welcome back! Your plan is here.");
-    /* the loading screen is written in index.html */
-    bootEnd(firstTour);
   };
   cssReady(() => (hot?.ready ? hot.ready(boot) : boot(hot?.data)));
 }
