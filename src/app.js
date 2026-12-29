@@ -2100,7 +2100,7 @@
     $("ckT").focus();
   }
   $("ckX").onclick = () => $("ck").close();
-  /* The first visit: Today opens with the short plan ready. One line says what the app does, until the first set.
+  /* The first visit: Today opens with the short plan ready. A button offers the tour, until it was seen or the first set is done.
      "Change plan" stays until the first finished workout, or until the person changes the plan. People from before version 38 have no "st" */
   const noSets = () => !run && !log.length && !Object.keys(done).length,
     isFirst = () => !!st && noSets(),
@@ -2110,9 +2110,7 @@
   function drawNew() {
     const lib = untouched() && libPlan(planId),
       ready1 = !Object.keys(own).length;
-    $("hi").hidden = !isFirst();
-    $("hiP").innerHTML = mode === "list" ? "<b>Your gym checklist.</b> Tick each set when it is done." : "<b>Your gym coach.</b> It counts your reps and rest, out loud.";
-    $("hiT").hidden = !!seenIt();
+    $("hi").hidden = !isFirst() || !!seenIt();
     $("myP").hidden = $("myPc").hidden = !st || !!run || !(ready1 || lib) || finished() || log.some((w) => w.d !== day);
     $("myPn").textContent = lib ? lib.name : { short: "Short", full: "Full", own: "Empty" }[st] || "";
   }

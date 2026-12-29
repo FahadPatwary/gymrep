@@ -1051,11 +1051,9 @@ dialog .row { margin-top: 16px; }
 #card .nbs b { display: inline; color: #fff; font: inherit; font-weight: 600; }
 #card .nbs em { flex: none; padding: 2px 8px; border-radius: 6px; background: var(--y); color: #18181a; font-size: 14px; font-style: normal; font-weight: 600; }
 #card .more { margin-top: 6px; font-size: 15px; }
-/* a new person: what the app does, and the plan that is ready */
+/* a new person: the tour, and the plan that is ready */
 #hi { margin: 8px 0 14px; }
-#hiP { margin: 0; color: var(--soft); font-size: 17px; line-height: 1.35; }
-#hiP b { color: var(--ink); font-weight: 600; }
-#hiT { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; }
+#hiT { display: inline-flex; align-items: center; gap: 8px; }
 #hiT svg { width: 18px; height: 18px; fill: currentColor; }
 #hero .ht { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 #hero .ht > div { min-width: 0; }
