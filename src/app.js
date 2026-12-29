@@ -1685,10 +1685,26 @@
     const a = v.target.closest("a");
     if (a && !sub && a.hash === "#" + page) scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
-  /* "Change" on Today is about the first setting */
-  $("how2").onclick = (v) => {
-    if (v.target.closest("a")) pos.settings = 0;
+  /* the way of counting, on Today: the same three as in Settings */
+  function modeMenu(on) {
+    $("modeM").hidden = !on;
+    $("modeB").setAttribute("aria-expanded", on);
+    if (on) $("modeM").querySelector("[aria-pressed=true]").focus();
+  }
+  $("modeB").onclick = () => modeMenu($("modeM").hidden);
+  $("modeM").onclick = (v) => {
+    const b = v.target.closest("[data-to]");
+    if (!b) return;
+    modeMenu(false);
+    if (b.dataset.to !== mode) document.querySelector(`.mode[data-m="${b.dataset.to}"]`).click();
+    $("modeB").focus();
   };
+  addEventListener("pointerdown", (v) => v.target.closest?.("#how2") || modeMenu(false));
+  addEventListener("keydown", (v) => {
+    if (v.key !== "Escape" || $("modeM").hidden) return;
+    modeMenu(false);
+    $("modeB").focus();
+  });
   function go(to, replace) {
     if (location.hash === "#" + to) return route();
     replace ? location.replace("#" + to) : (location.hash = to);
@@ -1726,6 +1742,7 @@
       from = page,
       wasSub = sub;
     keepPos();
+    modeMenu(false);
     page = to;
     sub = s;
     for (const x of PAGES) $("p-" + x).hidden = x !== to;
@@ -1816,28 +1833,39 @@
     const sets = sum(l, (x) => x.sets),
       ok = sum(l, did),
       m = left(l);
-    $("dayno").textContent = nd > 1 ? `Today, workout ${dn} of ${nd}` : "Today";
-    $("dayname").textContent = dayName(dn);
-    $("tdays").innerHTML = dayTabs(dn);
-    $("prog").innerHTML = `<i style="width:${sets ? (100 * ok) / sets : 0}%"></i>`;
     const ck = mode === "list",
+      ask = choosing(),
+      /* before = nothing done yet: the card shows the workout. After that it shows the next exercise */
+      before = !ok && !run && !fin,
       open1 = l.filter((x) => did(x) < x.sets).length;
+    $("dayno").textContent = ask ? "Choose your first plan" : "Today";
+    $("how2").hidden = $("tdays").hidden = $("hero").hidden = $("todayL").hidden = ask;
+    $("modeName").textContent = { ear: "Earbuds", coach: "Coach me", list: "Checklist" }[mode];
+    $("modeB").setAttribute("aria-label", "Way of counting: " + $("modeName").textContent);
+    for (const b of $("modeM").children) b.setAttribute("aria-pressed", b.dataset.to === mode);
+    $("tdays").innerHTML = dayTabs(dn);
+    $("dayname").textContent = $("lname").textContent = dayName(dn);
+    $("dayname").hidden = !!e && !before && (!ck || fin);
+    $("prog").innerHTML = `<i style="width:${sets ? (100 * ok) / sets : 0}%"></i>`;
     $("sum").textContent = `${ok} of ${sets} sets done${ck ? (open1 ? `, ${count1(open1, "exercise")} left` : "") : m ? `, about ${m} minutes left` : ""}`;
+    $("prog").hidden = $("sum").hidden = !e || fin || (before && !ck);
     $("card").innerHTML = !e
-      ? "<div><h2>No exercises yet</h2><p>Add some to this workout to begin.</p></div>"
+      ? "<p>No exercises yet. Add some to this workout to begin.</p>"
       : fin
-        ? `${tile(e)}<div><small>Workout done</small><h2>Well done!</h2><p>You finished every set for today.</p></div>`
-        : `${tile(e)}<div><small>${ok ? "Up next" : "First up"}</small><h2>${esc(e.name)}</h2><p>${esc(full(e))}${done[e.id] ? `, ${did(e)} done` : ""}</p></div>${ASK(e)}`;
+        ? wellDone(ok)
+        : before
+          ? numbers3([[l.length, l.length === 1 ? "exercise" : "exercises"], [sets, sets === 1 ? "set" : "sets"], [Math.max(1, left(l, true)), "minutes"]])
+          : `<div class="upn">${tile(e)}<div><small>Up next</small><h2>${esc(e.name)}</h2><p>${did(e) ? `Set ${Math.min(e.sets, did(e) + 1)} of ${e.sets}, ${work(e)}` : `${e.sets} × ${work(e)}`}${timed(e) ? "" : " reps"}${kgOf(e) ? ", " + kgOf(e) : ""}</p></div>${ASK(e)}</div>`;
     firstCard();
     /* the checklist needs no start button: the list is the workout */
     const quiet = ck && !!e && !fin;
     $("hero").classList.toggle("slim", quiet);
     $("card").hidden = quiet;
-    $("todayTip").textContent = ck ? "Tick what you have done. Tap the numbers to change them." : "Tap one to do it now.";
+    $("todayTip").textContent = fin || !e ? "" : ck ? (ok ? "" : "Tick what you have done. Tap a name to see the move.") : before ? "Tap an exercise to start with it." : "";
     $("start").hidden = quiet || (fin && !run && !todays());
     $("start").textContent = !e ? "Add an exercise" : fin && !run ? "See this workout" : run || ok ? "Continue workout" : "Start workout";
-    $("how2").hidden = !e || fin;
-    $("modeName").textContent = "Counting: " + { ear: "Earbuds", coach: "Coach me", list: "Checklist" }[mode];
+    $("nextUp").hidden = !fin || nd < 2;
+    $("nextUp").innerHTML = `<span>Next time</span><b>Workout ${(dn % nd) + 1}, ${esc(dayName((dn % nd) + 1))}</b>`;
     const html = groups(l)
       .map(([g, x]) => {
         const t = sum(x, (y) => y.sets),
@@ -1858,7 +1886,7 @@
       .join("");
     $("sideList").innerHTML = html;
     if (ck) checks(l, did);
-    else $("list").innerHTML = html;
+    else $("list").innerHTML = todayList(l, did, fin ? "" : e?.id, before);
     /* on wide screens, bring the current exercise into view when it changes */
     const here = page === "workout" && $("sideList").querySelector(".on");
     if (here && e.id !== lastSide) {
@@ -1871,6 +1899,59 @@
     if (page === "music") drawMusic();
     if (page === "history") historyPage();
     if (page === "profile") profilePage();
+  }
+  const numbers3 = (a) => `<div class="nums">${a.map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("")}</div>`;
+  const bestOf = (l) => l.reduce((a, s) => (beats(s, a) ? s : a));
+  /* the best set of the workout before this one. Kept until the history changes */
+  function lastTime(id) {
+    const t = todays(),
+      key = `${id}/${t?.a || ""}`;
+    if (!(key in lastSets)) {
+      lastSets[key] = null;
+      for (let i = log.length - 1; i >= 0 && !lastSets[key]; i--) {
+        const s = log[i] === t ? [] : log[i].s.filter((x) => x.i === id);
+        if (s.length) lastSets[key] = bestOf(s);
+      }
+    }
+    return lastSets[key];
+  }
+  function wellDone(ok) {
+    const w = todays(),
+      kg = w ? Math.round(shown(lifted(w.s))) : 0,
+      nb = w ? [...(newBests().get(w.a) || [])] : [],
+      best = (id) => bestOf(w.s.filter((s) => s.i === id)),
+      /* the heaviest first */
+      top = nb.sort((a, b) => (best(b).w || 0) - (best(a).w || 0)).slice(0, 2),
+      row = (i) => `<p class="nbs"><em>New best</em><span><b>${esc(best(i).x)}</b>, ${setText(best(i))}</span></p>`;
+    return (
+      "<small>Workout done</small><h2>Well done!</h2>" +
+      numbers3([...(w && minutes(w) ? [[minutes(w), minutes(w) === 1 ? "minute" : "minutes"]] : [[all().length, all().length === 1 ? "exercise" : "exercises"]]), [ok, ok === 1 ? "set" : "sets"], ...(kg ? [[kg.toLocaleString("en"), unit + " lifted"]] : [])]) +
+      top.map(row).join("") +
+      (nb.length > 2 ? `<p class="more">and ${count1(nb.length - 2, "more new best")}</p>` : "")
+    );
+  }
+  /* what is still to do, with every group open, and one closed "Done" group under it */
+  const tfolds = {};
+  function todayList(l, did, now1, before) {
+    const over = l.filter((e) => did(e) >= e.sets),
+      row = (e) => {
+        const n = did(e),
+          full1 = n >= e.sets,
+          on = e.id === now1,
+          was = lastTime(e.id),
+          kg = kgOf(e),
+          mine = full1 && todays()?.s.filter((s) => s.i === e.id),
+          small = full1
+            ? mine?.length ? "Today: " + setText(bestOf(mine)) : "Done"
+            : [n && `${n} of ${e.sets} sets done`, kg && was?.w !== wt[e.id] && kg, was ? "last time: " + setText(was) : on && before && "first up"].filter(Boolean).join(", ") || (e.rest ? "rest " + span(e.rest) : "no rest");
+        return `<li class="${on ? "on" : ""}${full1 ? " full" : ""}"><button class="pick" data-p="${esc(e.id)}" aria-current="${on}" aria-label="${esc(`${e.name}: ${full(e)}; ${small}`)}">${tile(e)}<span><b>${esc(e.name)}</b>${esc(small[0].toUpperCase() + small.slice(1))}</span><i class="bv">${full1 ? CHECK : (timed(e) && e.sets === 1 ? "" : e.sets + " × ") + work(e)}</i></button>${ASK(e)}</li>`;
+      };
+    return (
+      groups(l.filter((e) => did(e) < e.sets))
+        .map(([g, x]) => `<li class="grp"><details${(tfolds[g] ?? true) ? " open" : ""}><summary class="g" data-f="${g}"><h3>${g}</h3></summary><ul>${x.map(row).join("")}</ul></details></li>`)
+        .join("") +
+      (over.length ? `<li class="grp over"><details${tfolds.Done ? " open" : ""}><summary class="g" data-f="Done"><i class="okc" aria-hidden="true">${CHECK}</i><h3>Done</h3><span>${count1(over.length, "exercise")}, ${count1(over.reduce((a, e) => a + e.sets, 0), "set")}</span></summary><ul>${over.map(row).join("")}</ul></details></li>` : "")
+    );
   }
   /* ---------- CHECKLIST ----------
      Like a shopping list: a circle for each set, a box for the whole exercise. No voice, no timer.
@@ -1887,7 +1968,8 @@
     return out;
   }
   const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5" /></svg>';
-  let popped = ""; /* the circle or box that was just ticked: only this one moves */
+  let popped = "" /* the circle or box that was just ticked: only this one moves */,
+    lastCk = ""; /* the exercise that was ticked last keeps its circles, so a wrong tick is easy to take back */
   function checks(l, did) {
     const at = $("list").contains(document.activeElement) && document.activeElement.dataset.c;
     $("list").innerHTML = groups(l)
@@ -1905,15 +1987,16 @@
       name = esc(e.name),
       kg = kgOf(e),
       pop = (c) => (popped === c ? " pop" : ""),
-      all1 = n >= e.sets;
-    return `<li class="ck${all1 ? " full" : ""}"><button class="ckb${pop(e.id)}" data-box="${id}" data-c="${id}" role="checkbox" aria-checked="${all1 ? "true" : n ? "mixed" : "false"}" aria-label="${name}, whole exercise"><i>${all1 ? CHECK : ""}</i></button><div class="ckm"><b>${name}</b><button class="ckn" data-num="${id}" data-c="${id}/n" aria-label="Change reps or weight of ${name}"><span>${e.sets} × ${work(e)}${timed(e) ? "" : " reps"}${kg ? ", " + kg : ""}</span>${hasW(e) && !kg ? "<em>Add weight</em>" : ""}</button>${e.sets < 2 ? "" : `<div class="cks">${slots(e)
+      all1 = n >= e.sets,
+      small = all1 && lastCk !== e.id;
+    return `<li class="ck${all1 ? " full" : ""}${small ? " small" : ""}"><button class="ckb${pop(e.id)}" data-box="${id}" data-c="${id}" role="checkbox" aria-checked="${all1 ? "true" : n ? "mixed" : "false"}" aria-label="${name}, whole exercise"><i>${all1 ? CHECK : ""}</i></button><div class="ckm"><button class="ckh" data-eg="${id}" aria-label="How to do ${name}"><b>${name}</b><i aria-hidden="true">?</i></button><button class="ckn" data-num="${id}" data-c="${id}/n" aria-label="Change reps or weight of ${name}"><span>${e.sets} × ${work(e)}${timed(e) || e.sets > 1 ? "" : " reps"}${kg ? ", " + kg : ""}</span>${hasW(e) && !kg ? "<em>Add weight</em>" : ""}</button></div>${e.sets < 2 ? "" : `<div class="cks${e.sets > 3 ? " many" : ""}">${slots(e)
       .map((s, i) => {
         const v = s && (s.q ?? s.r),
           other = v && v !== (timed(e) ? e.hold : e.reps),
           text = other ? (timed(e) ? mmss(v) : v) : "";
         return `<button class="ckc${s ? " on" : ""}${pop(e.id + "/" + i)}" data-set="${id}" data-k="${i}" data-c="${id}/${i}" role="checkbox" aria-checked="${!!s}" aria-label="${name}, set ${i + 1}${text ? ", " + text : ""}"><i>${s ? text || CHECK : i + 1}</i></button>`;
       })
-      .join("")}</div>`}</div>${ASK(e)}</li>`;
+      .join("")}</div>`}</li>`;
   }
   /* tick or untick. ks = the circles, on = the new state */
   function tickSets(e, ks, on) {
@@ -1952,6 +2035,7 @@
     if (!e) return;
     if (b.dataset.num) return askNums(e);
     popped = b.dataset.c;
+    lastCk = e.id;
     if (b.dataset.box) tickSets(e, [...Array(e.sets).keys()], (done[e.id] || 0) < e.sets);
     else tickSets(e, [+b.dataset.k], !slots(e)[+b.dataset.k]);
   }
@@ -2021,30 +2105,43 @@
   $("ckX").onclick = () => $("ck").close();
   /* a new person chooses how much to start with. The card goes away with "Use this plan", the first change to the plan or the first set */
   const choosing = () => stAsk && !run && !log.length && !Object.keys(own).length && !Object.keys(done).length;
+  let libPick = false; /* "From the library" is chosen: the plan itself comes later */
   function firstCard() {
     $("first").hidden = !choosing();
     if ($("first").hidden) return;
-    for (const b of $("firstP").children) b.setAttribute("aria-pressed", b.dataset.v === st);
-    const n = all().length;
-    $("firstT").textContent = n ? `${count1(n, "exercise")} in each workout, about ${Math.round(dayKeys().reduce((a, k) => a + left(planOf(k)), 0) / nd / 5) * 5} minutes. You can change it later in Plan.` : "Start empty and add only the exercises you want.";
-    $("firstOk").textContent = n ? "Use this plan" : "Add exercises";
+    const now1 = libPick ? "lib" : st;
+    for (const b of $("firstP").children) {
+      const k = b.dataset.v;
+      b.setAttribute("aria-pressed", k === now1);
+      if (k === "lib") b.querySelector("small").textContent = `${GymPlans.list.length} ready plans for home and gym`;
+      else if (k !== "own") {
+        const days = dayKeys().map((d) => everyOf(k, {}).filter((e) => e.d === "0" || e.d.includes(d))),
+          mid = (f) => days.reduce((a, l) => a + f(l), 0) / nd;
+        b.querySelector("small").textContent = `${Math.round(mid((l) => l.length))} exercises a workout, about ${Math.round(mid((l) => left(l, true)) / 5) * 5} minutes`;
+      }
+    }
+    $("firstOk").textContent = now1 === "lib" ? "See the plans" : now1 === "own" ? "Add exercises" : "Use this plan";
   }
   $("firstP").onclick = (v) => {
     const b = v.target.closest("[data-v]");
     if (!b || !choosing()) return;
-    st = b.dataset.v;
+    libPick = b.dataset.v === "lib";
+    if (!libPick) st = b.dataset.v;
     cur = "";
     save();
     list();
     draw();
   };
   $("firstOk").onclick = () => {
+    if (libPick) return go("plan/lib");
     stAsk = false;
     save();
     list();
     drawIns();
-    if (st === "own") go("plan/add");
-    else $("start").focus({ preventScroll: true });
+    if (st === "own") return go("plan/add");
+    scrollTo(0, 0);
+    $("start").focus({ preventScroll: true });
+    firstTour();
   };
   $("tdays").onclick = (v) => {
     const b = v.target.closest("[data-d]");
@@ -2064,7 +2161,7 @@
       c = v.target.closest("[data-c]");
     if (c) return clickCheck(c);
     if (q) return askEg(all().find((x) => x.id === q.dataset.eg));
-    if (s) folds[s.dataset.f] = !s.parentNode.open;
+    if (s) (v.currentTarget.id === "list" && mode !== "list" ? tfolds : folds)[s.dataset.f] = !s.parentNode.open;
     if (!p) return;
     if (inSet()) return tell1("End this set before switching exercise.");
     if (run?.ear) stop(); /* the voice track already leads to another exercise */
@@ -3701,7 +3798,6 @@
   }
   $("adX").onclick = () => $("ad").close();
   $("toLib").onclick = () => go("plan/lib");
-  $("firstL").onclick = () => go("plan/lib");
 
   /* ---------- PDF AND TEXT ---------- */
   let exKind = "pdf",
@@ -5754,7 +5850,7 @@
   const isNew = () => !run && !all().some((x) => done[x.id]),
     STEPS = [
       { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your workouts and exercises here." },
-      { at: () => [...document.querySelectorAll("#card .ask, #list .ask")].find((b) => b.offsetHeight), t: () => "Not sure how?", p: () => "Tap ? to see the move." },
+      { at: () => [...document.querySelectorAll("#card .ask, #list .ask, #list .ckh")].find((b) => b.offsetHeight), t: () => "Not sure how?", p: () => (mode === "list" ? "Tap a name to see the move." : "Tap ? to see the move.") },
       {
         at: () => $("how2"),
         t: () => (mode === "ear" ? "A voice leads you" : "Your way to count"),
@@ -5838,7 +5934,7 @@
     requestAnimationFrame(() => $("tour").classList.add("move"));
   }
   /* someone new sees it the first time they are on Today */
-  const firstTour = () => page === "today" && !toured && !run && !seenIt() && openTour();
+  const firstTour = () => page === "today" && !toured && !choosing() && !run && !seenIt() && openTour();
   $("how").onclick = () => {
     addEventListener("hashchange", openTour, { once: true });
     pos.today = 0;
