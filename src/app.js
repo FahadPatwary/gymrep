@@ -4060,7 +4060,10 @@
       last = log.at(-1),
       now1 = last && dayKey(new Date(last.a)) === dayKey() ? dayPart(last) : [0, 0],
       half = Math.ceil(now1[1] / 2);
-    $("wkN").textContent = n || days.some((d) => d.r) ? `${count1(n, "day")} trained` : "No training yet";
+    /* extra days are welcome, but nobody needs to read "4 of 3" */
+    $("wkN").textContent = n > nd ? `${n} training days this week` : `${n} of ${count1(nd, "training day")} this week`;
+    $("pRing").style.strokeDasharray = `${Math.min(100, (100 * n) / nd)} 100`;
+    $("pRing").style.opacity = n ? 1 : 0;
     $("wkT").textContent = now1[0] ? `Today: ${now1[0]} of ${now1[1]} sets. ${now1[0] < half ? `Counts from ${half}.` : now1[0] < now1[1] ? "Well done, it counts!" : "All done!"}` : last ? `Last: ${last.name}, ${shortDay(dayKey(new Date(last.a)))}` : "Your training days will show here.";
     const html = days
         .map((d, i) => {
@@ -4083,21 +4086,12 @@
   const partNow = () => (sub[0] === "m" ? sub.slice(2) : !sub && wide.matches && body.m.length ? Object.keys(PART).find((k) => valuesOf(k).length) : "");
   function profilePage() {
     const some = body.m.length > 0,
-      part = partNow(),
-      w = valuesOf("weight");
+      part = partNow();
     weekStrip();
-    $("bBar").innerHTML = w.length ? goalBar("weight", w.at(-1).v) : "";
-    $("bPic").innerHTML = bodyArt(w.length || !some ? "weight" : "waist");
-    if (w.length) {
-      const l = w.at(-1);
-      $("bSmall").textContent = "Weight, " + shortDay(l.d);
-      $("bBig").textContent = fmtB("weight", l.v);
-      $("bText").textContent = [w.length > 1 && `${moved("weight", w)} since ${shortDay(w[0].d)}`, goalText("weight", l.v)].filter(Boolean).join(". ").replace(/(\d) (kg|lb)/g, "$1\u00a0$2") || "Add it again next week to see your change.";
-    } else {
-      $("bSmall").textContent = some ? "Last measured" : "Your body";
-      $("bBig").textContent = some ? shortDay(body.m.at(-1).d) : "Track your changes";
-      $("bText").textContent = some ? "Add your weight too, to follow it here." : "Add your weight about once a week. Sizes are optional.";
-    }
+    const first = log[0];
+    $("pSub").textContent = first ? `${count1(log.length, "workout")} since ${dateText(first.a, { month: "short", year: "numeric" })}` : "Your training starts here";
+    $("bHead").className = some ? "" : "none";
+    $("bPic").innerHTML = bodyArt("weight");
     $("bSome").hidden = !some;
     for (const b of $("bTabs").children) b.setAttribute("aria-pressed", b.dataset.t === bTab);
     $("bItems").innerHTML = bTab === "m" ? partRows() : dayRows();
@@ -4120,7 +4114,7 @@
         .filter((x) => x[2].length)
         .map(
           ([k, name, v]) =>
-            `<li class="${part === k ? "on" : ""}"><button class="pick chev" data-b="m/${k}"><span class="pic">${bodyArt(k)}</span><span><b>${name}</b>${v.length > 1 ? `${moved(k, v)} since ${shortDay(v[0].d)}` : shortDay(v[0].d)}</span><span class="bv">${fmtB(k, v.at(-1).v)}</span></button></li>`,
+            `<li class="${part === k ? "on" : ""}"><button class="pick chev" data-b="m/${k}"><span class="pic">${bodyArt(k)}</span><span><b>${name}</b>${v.length > 1 ? `${moved(k, v)} since ${shortDay(v[0].d)}` : shortDay(v[0].d)}</span><span class="bv">${fmtB(k, v.at(-1).v)}</span>${goalBar(k, v.at(-1).v)}</button></li>`,
         )
         .join("");
       return rows;
@@ -5161,6 +5155,11 @@
   else document.querySelector(".dvc").textContent = "computer";
 
   /* GOOGLE BACKUP (cloud.js does the work). Asked once after the first finished workout; "Not now" twice = never again */
+  /* the first letters of the first and the last word, in any script */
+  const initials = (name) => {
+    const w = name.split(/\s+/).map((x) => x.match(/\p{L}\p{M}*/u)?.[0]).filter(Boolean);
+    return [w[0], w.length > 1 && w.at(-1)].filter(Boolean).join("").toUpperCase();
+  };
   function drawCloud() {
     const c = GymCloud.st,
       s = GymCloud.state,
@@ -5170,8 +5169,10 @@
     $("gBox").hidden = !web;
     /* signed in: the person's own name is the heading of Profile */
     const name = (c.uid && c.name) || "";
-    $("pTop").hidden = !name;
-    $("pName").textContent = name || "Profile";
+    $("pName").textContent = name || "Your profile";
+    $("pName").className = name.length > 16 ? "long" : "";
+    $("pIni").innerHTML = esc(initials(name)) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8" /><path d="M4.8 19.5c.9-3.6 3.6-5.3 7.2-5.3s6.3 1.7 7.2 5.3" /></svg>';
+    $("pIn").hidden = !web || inside || !!c.uid;
     $("gOut").hidden = !!c.uid;
     $("gIn").hidden = !c.uid;
     $("firstG").hidden = !web || inside || !!c.uid;
@@ -5196,7 +5197,7 @@
     GymCloud.signIn(ios && asApp());
   };
   for (const b of document.querySelectorAll(".gbtn")) b.onclick = gSign;
-  $("firstG").onclick = gSign;
+  $("firstG").onclick = $("pIn").onclick = gSign;
   $("keepNo").onclick = () => {
     GymCloud.keep({ n: (GymCloud.st.n || 0) + 1, t: Date.now() });
     drawIns();
@@ -5267,7 +5268,7 @@
         b.lastElementChild.textContent = on ? "Connecting…" : "Continue with Google";
       }
       $("gDel").disabled = on;
-      $("firstG").disabled = on;
+      $("firstG").disabled = $("pIn").disabled = on;
     },
     /* another account on this device: "add", "without" or nothing (cancel) */
     other: async ({ mail, was, lost, saved }) => {
