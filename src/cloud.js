@@ -81,6 +81,7 @@ const GymCloud = (() => {
                      and the ones that account has in the cloud already are left alone
      dl, dp          deleted workouts and measurement days { key: time }; dp = not in the cloud yet
      kill            the backup is deleted, the account entry at Google not yet
+     mb              how often "Back up now" made a backup: { d: day, n }
      bye             signed out here without Google's code: finish it when the code is loaded */
   const store = globalThis.localStorage,
     get = (k) => {
@@ -97,8 +98,14 @@ const GymCloud = (() => {
     again = false,
     leaving = false,
     timer = 0,
-    err = "",
-    last = 0;
+    due = 0,
+    ended = false,
+    err = "";
+  /* when a backup is made. It costs nothing when there is nothing new: then Google is not asked at all */
+  const SOON = 4000 /* a workout is finished */,
+    EDIT = 10 * 60e3 /* after the last change of the plan, a weight or a measurement */,
+    AGAIN = 30 * 60e3 /* after a backup that did not work */,
+    MOST = 10; /* "Back up now" on one day */
   const keep = (o) => {
       st = { ...st, ...o };
       try {
@@ -136,7 +143,11 @@ const GymCloud = (() => {
         some && (st.bo ? st.b !== now.b : all && !(st.bh && st.b === bodyHash(x.body))) ? "body measurements" : "",
       ].filter(Boolean);
     },
-    headHash = (x) => hash(x.plan + "|" + cloudBody(x) + "|" + x.look),
+    /* only what is worth a backup: not which exercise is open, today's ticks (they are in the history) or this device's voice */
+    headHash = (x) => {
+      const { done, cur, dn, day, at, full, mode, chg, ear, sp, tp, auto, snd, voice, who, stq, ...p } = parse(x.plan, {});
+      return hash(JSON.stringify(sorted(p)) + "|" + cloudBody(x) + "|" + x.look);
+    },
     /* what is not in the cloud yet */
     todo = (x) => {
       const m = months(x.log, st.dl),
@@ -288,12 +299,13 @@ const GymCloud = (() => {
     work = run1(now)
       .catch((e) => {
         err = /permission|unauth/.test(e.code) ? "no" : /sign/.test(e.message) ? "sign" : "later";
+        plan1(AGAIN);
         if (now) ui.say?.(err === "later" ? why(e) : "The backup did not work. Please try again later.");
       })
       .finally(() => {
         work = null;
         show();
-        if (again) later(4000);
+        if (again) plan1(SOON);
         again = false;
       });
     show();
@@ -317,7 +329,7 @@ const GymCloud = (() => {
       const old = c?.body && !parse(c.body, {}).on && !here().body;
       if (c && (c.rev !== st.rev || old)) {
         if (leaving) return;
-        if (ui.busy()) return void later(60000);
+        if (ui.busy()) return void plan1(60000);
         if (await join(c, p, uid)) return; /* the page starts again with everything */
       }
       if (await write(p, c?.rev || "", uid)) return;
@@ -392,7 +404,7 @@ const GymCloud = (() => {
       t = todo(x),
       t0 = Date.now(),
       { bq, bh } = st;
-    if (!t.any && rev) return (err = ""), (last = Date.now()), true;
+    if (!t.any && rev) return (err = ""), true;
     const mark = marks(x),
       head = headHash(x),
       next = { v: 1, rev: hash(Math.random() + "" + t0), at: t0, plan: x.plan, body: cloudBody(x), look: x.look },
@@ -416,14 +428,40 @@ const GymCloud = (() => {
       bq: st.bq === bq ? 0 : st.bq,
     });
     err = "";
-    last = Date.now();
     return true;
   }
-  /* a little after the last change; during a workout at most every 3 minutes */
-  function later(ms = 4000) {
+  function plan1(ms) {
     if (!st.uid || api.frozen) return;
+    due = Date.now() + ms;
     clearTimeout(timer);
-    timer = setTimeout(() => (ui.busy() && Date.now() - last < 180000 ? later(60000) : sync()), ms);
+    timer = setTimeout(sync, ms);
+  }
+  /* something was saved. A finished workout goes up at once, a workout that stopped half way after 30 quiet
+     minutes (ui.rest tells how long that still takes), and other changes when the person has stopped changing */
+  function later() {
+    if (!ui.finished) return;
+    const was = ended;
+    ended = ui.finished();
+    if (ended && !was) return plan1(SOON);
+    /* a backup that comes within a minute is not put off */
+    if (due - Date.now() > 60e3 || due <= Date.now()) plan1(Math.max(ui.rest(), EDIT));
+  }
+  /* the app is opened or seen again, or the internet is back: a phone stops the clock of an app that is not on the screen */
+  function wake(opened) {
+    if (!opened && due > Date.now()) return plan1(due - Date.now());
+    plan1(Math.max(ui.rest(), 3000));
+  }
+  /* the button. Nothing new: nothing is read or written, and it does not count */
+  async function backUpNow() {
+    const d = new Date().toDateString(),
+      n = st.mb?.d === d ? st.mb.n : 0,
+      at = st.at;
+    if (work) return;
+    if (st.rev && !todo(here()).any) return (err = ""), show(), ui.say("Nothing new. Your backup is up to date.");
+    if (!navigator.onLine) return ui.say("There is no internet. Everything is safe on this device and is backed up later.");
+    if (n >= MOST) return ui.say(`${MOST} backups today already. Everything is safe on this device, and your next workout is backed up by itself.`);
+    await sync(true);
+    if (st.uid && st.at !== at) keep({ mb: { d, n: n + 1 } });
   }
 
   /* ---------- leaving ---------- */
@@ -435,7 +473,7 @@ const GymCloud = (() => {
   }
   function stay() {
     leaving = false;
-    later();
+    wake(true);
   }
   /* always works, also without internet. remove = this device's data goes too */
   async function signOut(remove) {
@@ -542,6 +580,7 @@ const GymCloud = (() => {
     unsaved,
     wipe,
     sync,
+    now: backUpNow,
     later,
     keep,
     /* a workout (its start time) or a day with measurements was deleted by the person. yes = false: the day is filled in again */
@@ -571,7 +610,9 @@ const GymCloud = (() => {
       /* this device lost its data but remembers the backup: join again, never delete the cloud copy */
       const had = Object.keys(st.h || {}).length > 1;
       if (st.rev && (parse(get(PART.plan), null) === null || (had && !Array.isArray(parse(get(LOG), null))) || (st.b && st.b !== bodyHash("") && !parse(get(PART.body), null)))) keep({ ...forget(), bo: st.bo, bq: st.bq, bh: st.bh });
-      addEventListener("online", () => later(1000));
+      ended = ui.finished();
+      addEventListener("online", () => wake());
+      document.addEventListener("visibilitychange", () => document.hidden || wake());
       addEventListener("offline", show);
       if (st.wait) {
         const del = st.wait === 2;
@@ -583,7 +624,7 @@ const GymCloud = (() => {
           .catch((e) => ui.say(del ? wrong(e) : why(e)))
           .finally(() => (ui.connecting(false), show()));
       } else {
-        later(3000);
+        wake(true);
         /* signed in before version 42, which did not remember the name: ask Google's code once */
         if (st.uid && st.name === undefined && navigator.onLine)
           load()

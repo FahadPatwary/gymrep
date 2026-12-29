@@ -65,7 +65,7 @@ The first visit downloads about 12 MB. After that, the app works with no interne
 
 Your plan, workouts, measurements and songs stay on your own phone. You need no account, and there is no tracking.
 
-**Changing phones?** You can turn on Google backup. Sign in once, and your plan and history are saved by themselves whenever there is internet. Body measurements are included only if you switch that on. On a new phone, sign in and everything comes back. Other users cannot open your backup, and you can delete it in Settings.
+**Changing phones?** You can turn on Google backup. Sign in once, and your plan and history are saved by themselves after every workout, or a little later if there is no internet. Body measurements are included only if you switch that on. On a new phone, sign in and everything comes back. Other users cannot open your backup, and you can delete it in Settings.
 
 > [!IMPORTANT]
 > Without Google backup, clearing your browser data for this site also deletes your plan and history.

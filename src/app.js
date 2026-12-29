@@ -5206,7 +5206,9 @@
     $("gMail").textContent = c.mail || "Google account";
     const at = c.at && new Date(c.at),
       when = at && (dayKey(at) === dayKey() ? "today, " : dateText(c.at, { day: "numeric", month: "short" }) + ", ") + at.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
-    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, soon: "New changes are backed up in a moment", offline: "Waiting for internet", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "The backup has stopped. Sign in again to go on.", kill: "Your backup is deleted. One step is left: your account entry at Google Firebase." }[s];
+    const wait1 = /^(soon|offline)$/.test(s) ? GymCloud.unsaved() : [],
+      waits = `${c.at ? `Last backup: ${when}.` : "Not backed up yet."}${wait1.length ? ` Waiting: ${wait1.length > 1 ? wait1.slice(0, -1).join(", ") + " and " + wait1.at(-1) : wait1[0]}.` : ""}`;
+    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, soon: waits, offline: waits + " There is no internet.", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "The backup has stopped. Sign in again to go on.", kill: "Your backup is deleted. One step is left: your account entry at Google Firebase." }[s];
     $("gSay").classList.toggle("bad", /^(later|no|sign|kill)$/.test(s));
     $("gNow").textContent = { sign: "Sign in", kill: "Finish deleting" }[s] || "Back up now";
     $("gNow").disabled = s === "work";
@@ -5224,7 +5226,7 @@
     drawIns();
     $("start").focus({ preventScroll: true });
   };
-  $("gNow").onclick = () => (GymCloud.state === "sign" ? gSign() : GymCloud.state === "kill" ? GymCloud.wipe(ios && asApp()) : GymCloud.sync(true));
+  $("gNow").onclick = () => (GymCloud.state === "sign" ? gSign() : GymCloud.state === "kill" ? GymCloud.wipe(ios && asApp()) : GymCloud.now());
   $("gBod").onclick = () => GymCloud.backUpBody(!GymCloud.st.bo);
   /* one question with three answers: "a", "b" or "" (cancel). d = { t, p, a, b, x, red }, texts are ready for the page */
   const words = (l) => esc(l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0]),
@@ -5280,6 +5282,9 @@
   };
   GymCloud.start({
     /* new data waits for the end of the set, and until a window or a form with changes is closed */
+    finished,
+    /* how long until 30 minutes have passed since the last set of a workout that is not finished */
+    rest: () => (todays() && !finished() ? Math.max(0, lastAt + 30 * 60e3 - Date.now()) : 0),
     busy: () => !!run || dirty || !!document.querySelector("dialog[open]"),
     say: tell1,
     changed: () => ready && drawIns(),
