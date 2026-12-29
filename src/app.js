@@ -2113,7 +2113,7 @@
     $("hi").hidden = !isFirst();
     $("hiP").innerHTML = mode === "list" ? "<b>Your gym checklist.</b> Tick each set when it is done." : "<b>Your gym coach.</b> It counts your reps and rest, out loud.";
     $("hiT").hidden = !!seenIt();
-    $("myP").hidden = !st || !!run || !(ready1 || lib) || finished() || log.some((w) => w.d !== day);
+    $("myP").hidden = $("myPc").hidden = !st || !!run || !(ready1 || lib) || finished() || log.some((w) => w.d !== day);
     $("myPn").textContent = lib ? lib.name : { short: "Short", full: "Full", own: "Empty" }[st] || "";
   }
   function firstCard() {
@@ -5710,8 +5710,6 @@
       $("insM").textContent = "Copy this link: " + link;
     }
   };
-  if (ios || android) document.querySelector(".dvc").textContent = device;
-  else document.querySelector(".dvc").textContent = "computer";
 
   /* GOOGLE BACKUP (cloud.js does the work). Asked once after the first finished workout; "Not now" twice = never again */
   /* the first letters of the first and the last word, in any script */

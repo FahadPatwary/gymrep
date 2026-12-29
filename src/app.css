@@ -716,13 +716,21 @@ dialog::backdrop { background: #000a; }
 dialog h2 { font-size: 30px; margin-bottom: 12px; }
 dialog .row { margin-top: 16px; }
 /* install card on Today, and the guide for phones that have no install button */
-#ins { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 14px; align-items: center; margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+/* things for one time, as short rows in one card: sign in again, install */
+#once { margin: 12px 0 20px; }
+#once:not(:has(> :not([hidden]))) { display: none; }
+:is(#firstG, #ins) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 0; text-align: start; }
+#firstG:not([hidden]) + #ins { border-top: 1px solid var(--line); }
+#firstG > span, #ins > div { flex: 1; min-width: 0; color: var(--soft); font-size: 15px; font-weight: 400; line-height: 1.3; }
+:is(#firstG, #ins) b { display: block; color: var(--ink); font-size: 17px; font-weight: 600; }
+#firstG em, #insGo { flex: none; display: grid; place-items: center; min-width: 80px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; font-style: normal; font-weight: 600; }
+#insNo { flex: none; display: grid; place-items: center; width: 44px; margin: 0 -10px 0 -8px; padding: 0; color: var(--soft); }
+#insNo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 /* Google backup */
 #keep { margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
 #keep h2 { font-size: 22px; line-height: 1.1; }
 #keep p { margin: 4px 0 0; color: var(--soft); font-size: 15px; line-height: 1.4; }
 #keepNo { display: block; margin: 4px auto 0; }
-#firstG { display: block; width: 100%; margin: 0 0 8px; padding: 0; font-size: 15px; }
 /* the look Google asks for: its own four colours on white */
 .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; border: 1px solid #747775; background: #fff; color: #1f1f1f; }
 .gbtn:disabled { opacity: 0.6; }
@@ -746,10 +754,7 @@ dialog .row { margin-top: 16px; }
 .gsw .sw { flex: none; min-width: 60px; width: 60px; height: 44px; padding: 0; }
 #cw .bad1 { border-color: #c8102e; background: #c8102e; color: #fff; }
 #cw .bad1 span { color: #fff; }
-#ins img { border-radius: 12px; }
-#ins h2 { font-size: 22px; line-height: 1.1; }
-#ins p { margin: 2px 0 0; color: var(--soft); font-size: 15px; line-height: 1.35; }
-#ins .row { grid-column: 1 / -1; margin-top: 10px; }
+#ins img { flex: none; border-radius: 11px; }
 #insdT { outline: none; }
 #insL { list-style: none; margin: 0; padding: 0; }
 #insL li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px 0; font-size: 17px; line-height: 1.35; }
@@ -1052,10 +1057,16 @@ dialog .row { margin-top: 16px; }
 #hiP b { color: var(--ink); font-weight: 600; }
 #hiT { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; }
 #hiT svg { width: 18px; height: 18px; fill: currentColor; }
-#myP { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: -2px 0 6px; }
-#myP p { margin: 0; color: var(--soft); font-size: 16px; }
-#myP b { color: var(--ink); font-weight: 600; }
-#myP button { flex: none; padding: 0; }
+#hero .ht { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+#hero .ht > div { min-width: 0; }
+#myP { margin: 0 0 2px; color: #d0d0d5; font-size: 15px; line-height: 1.3; }
+#myP b { color: #fff; font-weight: 600; }
+#myPc { flex: none; padding: 0 12px; border: 1px solid #55555c; color: #fff; font-size: 15px; }
+/* the workout has started: the plan is one quiet line above the next exercise */
+#hero .ht:has(#dayname[hidden]) { align-items: center; margin-top: -10px; }
+#hero .ht:has(#dayname[hidden]) #myPc { padding: 0; border: 0; text-decoration: underline; text-underline-offset: 3px; }
+#hero .ht:has(#dayname[hidden]):has(#myPc[hidden]) { display: none; }
+@media (max-width: 359px) { #once .sic, #ins img { display: none; } #hero .ht h2 { font-size: 26px; } #myPc { padding: 0 10px; } }
 #first h2 { margin-bottom: 2px; }
 #first > p { margin: 0; }
 #firstX { display: block; margin: 6px auto -8px; }
