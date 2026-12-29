@@ -1,6 +1,6 @@
 /* Keeps the whole app on the device so it opens with no internet.
    IMPORTANT: change VERSION every time you change any file, or phones keep the old one. */
-const VERSION = '45';
+const VERSION = '46';
 const PREFIX = 'rep-coach-files-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -11,6 +11,7 @@ const FILES = [
   'src/cloud.js',
   'src/library.js',
   'src/moves.js',
+  'src/plans.js',
   'manifest.webmanifest',
   'assets/fonts/barlow-400.woff2',
   'assets/fonts/barlow-500.woff2',

@@ -126,7 +126,8 @@
     own: [],
   };
   FIRST.full = [...FIRST.short, "Cycling", "Leg raise", "Chin-up", "Preacher curl", "Leg extension", "Machine calf raise", "Cable fly, low to high", "Dips"];
-  const plan0 = () => (st ? base.filter((e) => FIRST[st].includes(e.name)) : base);
+  const planBase = (st) => (st ? base.filter((e) => FIRST[st].includes(e.name)) : base),
+    plan0 = () => planBase(st);
   const old0 = ["squat", "bench", "row", "curl", "plank"];
   const timed = (e) => e.first === "still" || e.first === "go",
     secs = (e, k) => (k === "one" ? e.up : k === "go" ? e.hold : e[k]);
@@ -134,6 +135,9 @@
     stAsk = false /* it can still be changed on Today */,
     own = {},
     done = {},
+    mine1 = [] /* My plans: plans used before, [{ k: key, t: time, name, s: { st, own, nd, wd, names, pn } }] */,
+    planId = "" /* the plan of the library that is in use */,
+    was1Name = "" /* the name this plan had in My plans */,
     todo1 = {} /* checklist: what the person wants to do today, when it differs from the plan { exercise: [{ n: reps or seconds, w: kg }] } */,
     cur = "",
     dn = 1,
@@ -176,6 +180,9 @@
     if (s.gord?.length === G.length && G.every((g) => s.gord.includes(g))) gord = s.gord;
     nd = Math.min(7, Math.max(1, Math.round(+s.nd) || 3));
     perWeek = Math.min(7, Math.max(0, Math.round(+s.wd) || 0));
+    if (Array.isArray(s.my)) mine1 = s.my.filter((m) => m?.k && m.s?.own);
+    planId = typeof s.pn === "string" ? s.pn : "";
+    was1Name = s.pw || "";
     dn = Math.min(s.dn || 1, nd);
     done = s.done || {};
     wt = s.wt || {};
@@ -252,6 +259,9 @@
           dn,
           nd,
           wd: perWeek || undefined,
+          my: mine1.length ? mine1 : undefined,
+          pn: planId || undefined,
+          pw: was1Name || undefined,
           mode,
           chg,
           ear: 1,
@@ -341,9 +351,9 @@
   const dayKeys = () => Array.from({ length: nd }, (_, i) => String(i + 1)),
     visDays = (e) => dayKeys().filter((k) => e.d === "0" || e.d.includes(k));
   /* every exercise, in order */
-  const every = () => {
+  const everyOf = (st, own) => {
     const m = {};
-    for (const e of plan0()) m[e.id] = e;
+    for (const e of planBase(st)) m[e.id] = e;
     for (const i in own)
       if (!old0.includes(i))
         m[i] = { g: "Warm-up", d: "0", v: "Lift", ...own[i] };
@@ -351,10 +361,11 @@
       .filter((e) => !e.gone)
       .sort((a, b) => gord.indexOf(a.g) - gord.indexOf(b.g) || a.n - b.n);
   };
+  const every = () => everyOf(st, own);
   const planOf = (k) => every().filter((e) => e.d === "0" || e.d.includes(k)),
     /* a day is named after the muscles it trains: up to three, or the two with the most exercises when there are more */
-    autoName = (k) => {
-      const l = planOf(k),
+    autoName = (k, l = planOf(k)) => {
+      const
         n = (g, x) => x.filter((e) => e.g === g).length,
         pick = (gs, x) => gs.filter((g) => n(g, x)),
         some = l.filter((e) => e.d !== "0");
@@ -1642,6 +1653,7 @@
     pd = dn /* the day shown on the Plan page */,
     planOf1 = 0 /* the training day when Plan was last opened */,
     dirty = false,
+    libAt = "" /* library: "", my, home, dumb or gym */,
     kept = null /* Add page: what was chosen before leaving to create an exercise */,
     moving = false /* Plan: changing the order */,
     sel = null /* Plan: ids being selected, or null */;
@@ -1693,7 +1705,7 @@
     let s = ["plan", "history", "profile"].includes(to) && cut > 0 ? h.slice(cut + 1) : "";
     if (to === "history" && s && !validSub(s)) s = "";
     if (to === "profile" && s && !validBody(s)) s = "";
-    if (to === "plan" && s && !["new", "add", "paste"].includes(s) && !every().some((e) => e.id === s)) s = "";
+    if (to === "plan" && s && !(/^lib(\/|$)/.test(s) ? validLib(s) : ["new", "add", "paste"].includes(s)) && !every().some((e) => e.id === s)) s = "";
     if (to === "workout" && mode === "list" && !run) return location.replace("#today");
     if (to === page && s === sub) return;
     if (page === "workout" && inSet()) {
@@ -1718,7 +1730,7 @@
     for (const x of PAGES) $("p-" + x).hidden = x !== to;
     document.body.dataset.page = to;
     /* adding uses the whole phone screen: no menu */
-    s ? (document.body.dataset.sub = to === "plan" && /^(add|paste)$/.test(s) ? "full" : "") : delete document.body.dataset.sub;
+    s ? (document.body.dataset.sub = to === "plan" && /^(add|paste|lib.*)$/.test(s) ? "full" : "") : delete document.body.dataset.sub;
     /* History and Music are opened from Profile, so Profile stays marked in the menu */
     const tab = to === "history" || to === "music" ? "profile" : to;
     for (const a of document.querySelectorAll("nav a"))
@@ -1734,7 +1746,7 @@
     draw();
     const samePlan = from === to; /* a list and its detail page */
     if (!(samePlan && wide.matches)) scrollTo(0, s || (to === "today" && finished()) ? 0 : pos[to] || 0);
-    if (!first) (s ? $(to === "plan" ? (/^(add|paste)$/.test(s) ? "adT" : "dt") : to === "history" ? "hT" : s[0] === "m" ? "bT" : "bfT") : $("p-" + to).querySelector("h1")).focus({ preventScroll: true });
+    if (!first) (s ? $(to === "plan" ? (/^lib/.test(s) ? "lT" : /^(add|paste)$/.test(s) ? "adT" : "dt") : to === "history" ? "hT" : s[0] === "m" ? "bT" : "bfT") : $("p-" + to).querySelector("h1")).focus({ preventScroll: true });
   }
   addEventListener("hashchange", route);
   $("x").onclick = () => go("today");
@@ -2077,7 +2089,8 @@
     $("moreWrap").hidden = $("add").hidden = moving || !!sel;
     $("moved").hidden = !moving;
     $("allSel").hidden = !sel;
-    $("rename").hidden = moving || !!sel;
+    $("rename").hidden = $("toLib").hidden = moving || !!sel;
+    $("libS").textContent = libPlan(planId) ? `You use: ${libPlan(planId).name}` : `${GymPlans.list.length} ready plans for home and gym`;
     $("mSel").disabled = $("mOrder").disabled = !l.length;
     $("mPdf").disabled = $("mCopy").disabled = !every().length;
     $("plist").innerHTML = gs
@@ -2139,7 +2152,7 @@
   }
   /* everything around the list */
   function planChrome() {
-    $("moreWrap").hidden = $("add").hidden = $("rename").hidden = !!sel;
+    $("moreWrap").hidden = $("add").hidden = $("rename").hidden = $("toLib").hidden = !!sel;
     $("allSel").hidden = !sel;
     marks();
   }
@@ -2395,11 +2408,14 @@
   $("fGroup").innerHTML = G.map((g) => `<option>${g}</option>`).join("");
   function openForm() {
     dirty = false;
-    const full1 = sub === "add" || sub === "paste";
-    $("editor").hidden = !sub || full1;
+    const full1 = sub === "add" || sub === "paste",
+      lib1 = /^lib/.test(sub);
+    $("lib").hidden = !lib1;
+    $("editor").hidden = !sub || full1 || lib1;
     $("picker").hidden = !full1;
     $("empty").hidden = !!sub;
     if (!sub) return;
+    if (lib1) return openLib();
     if (full1) return openAdd();
     const e = every().find((x) => x.id === sub) || {
       ...tplOf(newName || "-", newName ? "" : dayGroups()[0]),
@@ -3427,6 +3443,234 @@
     tell1("Restored.");
   };
   $("del").onclick = () => sub && drop([sub]);
+
+  /* ---------- PLAN LIBRARY ----------
+     #plan/lib = the list, #plan/lib/<id> = one plan (plans.js), #plan/lib/my-<n> = a plan the person used before.
+     Using a plan never loses anything: the plan until now goes to "My plans", weights and history stay. */
+  const planNow = () => ({ st, own: st === "own" ? Object.fromEntries(Object.entries(own).filter(([, e]) => !e.gone)) : own, nd, wd: perWeek || undefined, names: { ...ownNames }, gord: [...gord], pn: planId || undefined }),
+    libPlan = (id) => GymPlans.list.find((p) => p.id === id),
+    myPlan = (id) => mine1.find((m) => "my-" + m.k === id),
+    validLib = (s) => s === "lib" || !!libPlan(s.slice(4)) || !!myPlan(s.slice(4)),
+    /* "Plank | 2 x 20s | 45" as an exercise */
+    libEx = (line) => {
+      const [name, work1, rest] = line.split(" | "),
+        [, sets, n, s] = work1.match(/^(\d+) x (\d+)(s?)$/),
+        x = byKey.get(nameKey(name)) || LIB.find((y) => y.name === name);
+      return withNumbers(pickOf(x), { sets: +sets, [s ? "hold" : "reps"]: +n, rest: +rest });
+    },
+    /* the exercises of a ready plan. The same exercise in two workouts is one entry, so its history stays together */
+    libItems = (p) => {
+      const m = new Map(),
+        add = (line, d, warm) => {
+          const o = m.get(line);
+          o ? (o.d = joinDays(o.d, d)) : m.set(line, { ...libEx(line), ...(warm && { g: "Warm-up" }), d });
+        };
+      for (const x of p.warm) add(x, "0", true);
+      p.w.forEach((w, i) => w.slice(1).forEach((x) => add(x, String(i + 1))));
+      return [...m.values()].map((e, i) => ({ ...e, d: e.d.length === p.w.length && p.w.length > 1 ? "0" : e.d, n: i }));
+    },
+    /* big muscles first, core and cardio last: right for every workout of every ready plan */
+    ORDER = ["Warm-up", "Legs", "Chest", "Back", "Shoulders", "Triceps", "Biceps", "Forearms", "Abs", "Cardio"],
+    sortPlan = (l, o) => l.sort((a, b) => o.indexOf(a.g) - o.indexOf(b.g) || a.n - b.n),
+    /* two plans with the same exercises, numbers and workouts */
+    planKey = (l, n) => JSON.stringify([n, l.map((e) => [nameKey(e.name), e.g, e.sets, e.reps, timed(e) ? e.hold : 0, e.rest, e.d].join()).sort()]),
+    untouched = () => !!libPlan(planId) && gord.join() === ORDER.join() && planKey(every(), nd) === planKey(libItems(libPlan(planId)), libPlan(planId).w.length),
+    onDay = (l, k) => l.filter((e) => e.d === "0" || e.d.includes(k)),
+    minsOf = (l) => Math.max(5, Math.round(l.reduce((a, e) => a + (e.g === "Warm-up" ? 0 : 60) + e.sets * (5 + e.rest + e.reps * order(e).reduce((x, k) => x + secs(e, k), 0)), 0) / 300) * 5),
+    /* one shape for a ready plan and for a plan of the person */
+    libView = (id) => {
+      const p = libPlan(id),
+        m = !p && myPlan(id);
+      if (p) return { p, id, name: p.name, n: p.w.length, l: sortPlan(libItems(p), ORDER), names: Object.fromEntries(p.w.map((w, i) => [i + 1, w[0]])) };
+      return m && { m, id, name: m.name, n: m.s.nd, l: sortPlan(everyOf(m.s.st, m.s.own), m.s.gord || gord), names: m.s.names };
+    };
+  function openLib() {
+    $("lib").scrollTop = $("planEdit").scrollTop = 0;
+    drawLib();
+  }
+  function drawLib() {
+    const one = sub !== "lib" && libView(sub.slice(4));
+    $("libL").hidden = !!one;
+    $("libO").hidden = !one;
+    $("lX").setAttribute("aria-label", one ? "Back to the library" : "Close");
+    $("lX").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${one ? "M15 5l-7 7 7 7" : "M5 5l14 14M19 5L5 19"}" /></svg>`;
+    $("lT").textContent = one ? one.name : "Plan library";
+    one ? drawPlan1(one) : drawPlans();
+  }
+  function drawPlans() {
+    const kinds = [["", "All"], ...(mine1.length ? [["my", "My plans"]] : []), ...Object.entries(GymPlans.AT)];
+    if (!kinds.some(([k]) => k === libAt)) libAt = "";
+    $("lKinds").innerHTML = kinds.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === libAt}">${t}</button>`).join("");
+    const row = (id, name, small, pic, using) =>
+      `<li${using ? ' class="on"' : ""}><button class="pick chev" data-l="${id}"><span class="pic">${picOf(pic.name, pic.g)}</span><span><b>${esc(name)}${using ? '<i class="now">In use</i>' : ""}</b>${small}</span></button></li>`;
+    $("lList").innerHTML = kinds
+      .slice(1)
+      .filter(([k]) => !libAt || k === libAt)
+      .map(([k, t]) => {
+        const rows =
+          k === "my"
+            ? [...mine1].reverse().map((m) => {
+                const l = everyOf(m.s.st, m.s.own),
+                  v = l.find((e) => !/Warm-up|Cardio/.test(e.g)) || l[0];
+                return row("my-" + m.k, m.name, `${count1(m.s.nd, "workout")}, ${count1(l.length, "exercise")}. Saved ${dateText(m.t, { day: "numeric", month: "short" })}`, v);
+              })
+            : GymPlans.list.filter((p) => p.at === k).map((p) => row(p.id, p.name, `${p.level}, ${p.days} days a week`, byKey.get(nameKey(p.pic)), p.id === planId));
+        return `<li class="grp"><div class="g"><h3>${t}</h3></div><ul>${rows.join("")}</ul></li>`;
+      })
+      .join("");
+  }
+  function drawPlan1(v) {
+    const { p, m, l, n } = v,
+      ks = Array.from({ length: n }, (_, i) => String(i + 1)),
+      using = !!p && p.id === planId,
+      same = using && untouched(),
+      times = ks.map((k) => minsOf(onDay(l, k))),
+      lo = Math.min(...times),
+      hi = Math.max(...times);
+    $("libO").innerHTML =
+      (p ? `<p class="lead">${p.text}</p>` : `<p class="lead">You used this plan until ${dateText(m.t, { day: "numeric", month: "long" })}.</p>`) +
+      `<div class="stats sum3"><div><b>${n}</b><span>${n === 1 ? "workout" : "workouts"}</span></div><div><b>${p ? p.days : m.s.wd || n}</b><span>days a week</span></div><div><b>${lo === hi ? lo : lo + " to " + hi}</b><span>minutes</span></div></div>` +
+      (p ? `<p class="tip"><b>${p.level}.</b> ${p.note}</p>` : "") +
+      ks
+        .map((k) => `<div class="grp"><div class="g"><h3>Workout ${k}</h3><span>${esc(v.names[k] || autoName(k, onDay(l, k)))}</span></div><ul>${onDay(l, k)
+          .map((e) => `<li><div class="pick">${tile(e)}<span><b>${esc(e.name)}</b>${e.sets} × ${work(e)}${timed(e) ? "" : " reps"}</span></div><button class="ask" data-how="${esc(e.name)}" aria-label="How to do ${esc(e.name)}"><i>?</i></button></li>`)
+          .join("")}</ul></div>`)
+        .join("") +
+      (p
+        ? `<div class="src"><h3 class="lab">Based on this advice</h3><ul>${p.src.map((s) => `<li><a href="${GymPlans.SOURCES[s][1]}" target="_blank" rel="noopener">${GymPlans.SOURCES[s][0]}</a></li>`).join("")}</ul><p class="soft">Gymrep made this plan. These organisations did not check it. Pain, illness or pregnancy? Ask a doctor first.</p></div>`
+        : '<button id="lDel" class="quiet">Delete this plan</button>') +
+      `<div class="pfoot lfoot">${p?.extra ? '<button id="lAdd" class="line">Add to my plan</button>' : ""}<button id="lUse" class="yes"${same ? " disabled" : ""}>${same ? "You use this plan" : using ? "Start it fresh" : "Use this plan"}</button></div>`;
+  }
+  $("lX").onclick = () => go(sub === "lib" ? "plan" : "plan/lib");
+  $("lKinds").onclick = (v) => {
+    const b = v.target.closest("[data-k]");
+    if (!b) return;
+    libAt = b.dataset.k;
+    drawPlans();
+    $("lKinds").querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  };
+  $("lList").onclick = (v) => {
+    const b = v.target.closest("[data-l]");
+    if (b) go("plan/lib/" + b.dataset.l);
+  };
+  $("libO").onclick = (v) => {
+    const how = v.target.closest("[data-how]")?.dataset.how,
+      view = libView(sub.slice(4));
+    if (how) return askEg(view.l.find((e) => e.name === how));
+    if (v.target.id === "lUse") usePlan(view);
+    if (v.target.id === "lAdd") addPlan(view.p);
+    if (v.target.id === "lDel" && confirm(`Delete "${view.name}" from My plans? Your history stays.`)) {
+      mine1 = mine1.filter((m) => m !== view.m);
+      save();
+      go("plan/lib");
+      tell1("Plan deleted.");
+    }
+  };
+  /* an exercise keeps the id it had before, in this plan, in a saved one or in the history: so its weight and its progress go on */
+  function idsByName() {
+    const m = new Map(),
+      add = (id, name) => m.set(nameKey(name), id);
+    for (const w of log) for (const s of w.s) add(s.i, s.x);
+    for (const x of mine1) for (const e of everyOf(x.s.st, x.s.own)) add(e.id, e.name);
+    for (const e of base) if (!own[e.id]?.name || nameKey(own[e.id].name) === nameKey(e.name)) add(e.id, e.name);
+    for (const e of every()) add(e.id, e.name);
+    return m;
+  }
+  function usePlan(v) {
+    if (run) return tell1("Finish or stop the set or rest before changing the plan.");
+    const was = { st, stAsk, own, nd, dn, pd, cur, perWeek, ownNames, mine1, planId, todo1, gord, was1Name },
+      l = every(),
+      /* nothing to keep: no exercises, a ready plan without changes, or a new person who has not chosen yet */
+      keep = l.length && !untouched() && !(stAsk && !log.length && !Object.keys(own).length);
+    if (keep && mine1.length - (v.m ? 1 : 0) >= 12) return tell1("My plans is full. Delete one of the 12 plans there first.");
+    const ids = idsByName(),
+      t = Date.now();
+    mine1 = mine1.filter((m) => m !== v.m);
+    if (keep) {
+      const base1 = libPlan(planId) ? libPlan(planId).name + ", changed" : was1Name || "My plan";
+      let name = base1;
+      for (let i = 2; mine1.some((m) => m.name === name); i++) name = base1 + " " + i;
+      mine1 = [...mine1, { k: t.toString(36), t, name, s: planNow() }];
+    }
+    if (v.p) {
+      const used = new Set();
+      own = {};
+      libItems(v.p).forEach((e, i) => {
+        let id = ids.get(nameKey(e.name));
+        if (!id || used.has(id)) id = "x" + (t + i).toString(36);
+        used.add(id);
+        own[id] = { ...e, id, n: t + i };
+      });
+      st = "own";
+      nd = v.p.w.length;
+      perWeek = v.p.week === nd ? 0 : v.p.week;
+      ownNames = { ...v.names };
+      gord = [...ORDER];
+      planId = v.p.id;
+      was1Name = "";
+    } else {
+      ({ st, nd } = v.m.s);
+      own = { ...v.m.s.own };
+      perWeek = v.m.s.wd || 0;
+      ownNames = { ...v.m.s.names };
+      if (v.m.s.gord?.length === ORDER.length) gord = [...v.m.s.gord];
+      planId = v.m.s.pn || "";
+      was1Name = planId ? "" : v.m.name;
+    }
+    stAsk = false;
+    dn = pd = 1;
+    cur = "";
+    todo1 = {};
+    const show = () => {
+      save();
+      list();
+      draw();
+    };
+    show();
+    go("plan");
+    offerUndo(`You use ${v.name} now.${keep ? " The old plan is under My plans." : ""}`, () => {
+      ({ st, stAsk, own, nd, dn, pd, cur, perWeek, ownNames, mine1, planId, todo1, gord, was1Name } = was);
+      show();
+    });
+  }
+  /* a small plan next to the one the person has: its workouts take turns in the chosen workouts */
+  let adDays = "0";
+  function addPlan(p) {
+    const say = () => {
+      dayChips("adL", adDays);
+      const ks = adDays === "0" ? dayKeys() : [...adDays].filter((k) => +k <= nd);
+      $("adP").textContent = ks.map((k, i) => `Workout ${k} gets ${p.w[i % p.w.length][0]}`).join(". ") + ".";
+      return ks;
+    };
+    adDays = "0";
+    $("adH").textContent = `Add ${p.name}`;
+    say();
+    $("adL").onclick = (v) => {
+      const k = v.target.closest("[data-k]")?.dataset.k;
+      if (!k) return;
+      adDays = flipDay(adDays, k);
+      say();
+      $("adL").querySelector(`[data-k="${k}"]`).focus();
+    };
+    $("adOk").onclick = () => {
+      const m = new Map();
+      say().forEach((k, i) =>
+        p.w[i % p.w.length].slice(1).forEach((x) => {
+          const o = m.get(x);
+          o ? (o.d = joinDays(o.d, k)) : m.set(x, { e: libEx(x), d: k, usual: true });
+        }),
+      );
+      $("ad").close();
+      const n = addItems([...m.values()]);
+      if (n === undefined) return;
+      go("plan");
+      if (!n) tell1("These are already in your plan.");
+    };
+    $("ad").showModal();
+  }
+  $("adX").onclick = () => $("ad").close();
+  $("toLib").onclick = () => go("plan/lib");
+  $("firstL").onclick = () => go("plan/lib");
 
   /* ---------- PDF AND TEXT ---------- */
   let exKind = "pdf",

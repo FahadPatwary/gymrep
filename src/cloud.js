@@ -65,7 +65,7 @@ const GymCloud = (() => {
     plainBody = ({ on, x, ...b }) => JSON.stringify(b),
     sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x),
     /* only what makes a plan a plan: not the voice, not today's sets */
-    planText = (p) => JSON.stringify(sorted({ st: p.st || "", own: p.own || {}, nd: p.nd || 3, names: p.names || {}, gord: p.gord || 0, ...(p.wd ? { wd: p.wd } : {}) })),
+    planText = (p) => JSON.stringify(sorted({ st: p.st || "", own: p.own || {}, nd: p.nd || 3, names: p.names || {}, gord: p.gord || 0, ...(p.wd ? { wd: p.wd } : {}), ...(p.my?.length ? { my: p.my } : {}), ...(p.pn ? { pn: p.pn } : {}) })),
     /* a phone that never changed the order of the muscles has not saved it: that is not a different plan */
     samePlan = (a, b) => planText({ ...a, gord: a.gord || b.gord }) === planText({ ...b, gord: b.gord || a.gord }),
     same = (a, b) => a === b || (!!a && !!b && JSON.stringify(sorted(parse(a, 0))) === JSON.stringify(sorted(parse(b, 1)))),
@@ -357,9 +357,11 @@ const GymCloud = (() => {
       sameP = !c.plan || samePlan(mine, plan),
       planHere = !st.pl || hash(planText(mine)) !== st.pl,
       planThere = !st.pl || hash(planText(plan)) !== st.pl;
-    let take = !!c.plan && (blank || (!sameP && !planHere));
+    let asked = false,
+      take = !!c.plan && (blank || (!sameP && !planHere));
     if (!sameP && !take && planThere) {
       take = await ui.askPlan(mine, plan, c.at);
+      asked = true;
       x = here(); /* nothing done while the question was open is lost */
       mine = parse(x.plan, {});
     }
@@ -370,11 +372,13 @@ const GymCloud = (() => {
       changed = x.log.filter((w) => st.h?.[monthOf(w)] !== hash(local[monthOf(w)])),
       log = joinLog(changed, there.log).filter((w) => !(dead[w.a] >= stamp(w))),
       wt = st.pw && wtHash(mine) === st.pw ? plan.wt || {} : take ? { ...mine.wt, ...plan.wt } : { ...plan.wt, ...mine.wt },
-      now = take ? { ...mine, ...Object.fromEntries(["st", "stq", "own", "nd", "wd", "names", "gord"].map((k) => [k, plan[k]])) } : mine,
+      now = take ? { ...mine, ...Object.fromEntries(["st", "stq", "own", "nd", "wd", "names", "gord", "my", "pn", "pw"].map((k) => [k, plan[k]])) } : { ...mine },
+      /* both sides changed: the plans kept under My plans come from both */
+      both = asked && [...new Map([...(plan.my || []), ...(mine.my || [])].map((m) => [m.k, m])).values()].sort((a, b) => a.t - b.t),
       body = !c.body || (!x.body && bodyHash(c.body) === bodyHash("")) ? x.body : cb.on && st.b && bodyHash(x.body) === st.b ? plainBody(cb) : plainBody(joinBody(parse(x.body, {}), cb, dead)),
       next = {
         [LOG]: JSON.stringify(log),
-        [PART.plan]: c.plan && blank ? c.plan : x.plan && JSON.stringify({ ...now, wt }),
+        [PART.plan]: c.plan && blank ? c.plan : x.plan && JSON.stringify({ ...now, ...(both && both.length ? { my: both } : {}), wt }),
         [PART.body]: body,
         [PART.look]: x.look || c.look,
       },

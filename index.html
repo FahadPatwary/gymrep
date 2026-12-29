@@ -202,6 +202,7 @@
               <div id="firstP" class="seg"><button data-v="short">Short</button><button data-v="full">Full</button><button data-v="own">My own</button></div>
               <p id="firstT" role="status"></p>
               <button id="firstOk" class="solid"></button>
+              <button id="firstL" class="quiet">See ready plans for home and gym</button>
               <button id="firstG" class="quiet" hidden>Used Gymrep before? Sign in to get it back</button>
             </div>
             <div id="hero">
@@ -347,6 +348,7 @@
                 <button id="allSel" class="line" hidden></button>
               </div>
             </div>
+            <button id="toLib"><i class="sic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15" /></svg></i><span><b>Plan library</b><small id="libS"></small></span></button>
             <div id="pdays" class="tabs" role="group" aria-label="Choose a workout to edit"></div>
             <div id="dayhead">
               <h2 id="pname"></h2>
@@ -378,6 +380,16 @@
                 <div class="row pfoot"><button id="aPut" class="solid"></button><button id="aSwap" class="line"></button></div>
               </div>
               <div id="aBar" class="pfoot" hidden><span id="aSay" role="status"></span><button id="aSet" class="line">Sets and workouts</button><button id="aGo" class="yes"></button></div>
+            </div>
+            <div id="lib" hidden>
+              <div class="ptop">
+                <div class="pbar"><button id="lX"></button><h1 id="lT" tabindex="-1"></h1></div>
+              </div>
+              <div id="libL">
+                <div id="lKinds" class="chips slide" role="group" aria-label="What do you have?"></div>
+                <ul id="lList" class="list"></ul>
+              </div>
+              <div id="libO" hidden></div>
             </div>
             <form id="editor" hidden>
               <h1 id="dt" tabindex="-1"></h1>
@@ -814,9 +826,17 @@
       <div id="sGoals" class="chips" role="group" aria-label="Same for all"></div>
       <span class="lab">Or one by one</span>
       <ul id="sList" class="list"></ul>
-      <span class="lab">Do them on</span>
+      <span class="lab">Add them to</span>
       <div id="sDays" class="days" role="group" aria-label="Add them to"></div>
       <button id="sOk" class="solid">Done</button>
+    </dialog>
+
+    <dialog id="ad" aria-labelledby="adH">
+      <h2 id="adH"></h2>
+      <span class="lab">Add it to</span>
+      <div id="adL" class="days" role="group" aria-label="Add it to"></div>
+      <p id="adP" class="help" role="status"></p>
+      <div class="row"><button id="adOk" class="solid">Add</button><button id="adX" class="line">Cancel</button></div>
     </dialog>
 
     <dialog id="be" aria-labelledby="beT">
@@ -914,6 +934,7 @@
 
     <script src="src/art.js"></script>
     <script src="src/library.js"></script>
+    <script src="src/plans.js"></script>
     <script src="src/moves.js"></script>
     <script src="src/cloud.js"></script>
     <script src="src/app.js"></script>
