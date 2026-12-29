@@ -678,6 +678,8 @@ dialog .row { margin-top: 16px; }
 #cwP { line-height: 1.4; }
 #cwP b { font-weight: 600; overflow-wrap: anywhere; }
 #cwT { outline: none; }
+.gsw { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.gsw .sw { flex: none; min-width: 60px; width: 60px; height: 44px; padding: 0; }
 #cw .bad1 { border-color: #c8102e; background: #c8102e; color: #fff; }
 #cw .bad1 span { color: #fff; }
 #ins img { border-radius: 12px; }

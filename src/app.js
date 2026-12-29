@@ -317,7 +317,11 @@
     if (!w) return;
     const i = w.s.map((s) => s.i).lastIndexOf(e.id);
     if (i >= 0) w.s.splice(i, 1);
-    if (!w.s.length) log = log.filter((x) => x !== w);
+    if (w.s.length) w.e = Date.now();
+    else {
+      log = log.filter((x) => x !== w);
+      GymCloud.drop(w.a);
+    }
     saveLog();
   }
   /* days: an exercise keeps days above nd, so they come back when the plan gets longer again */
@@ -3834,6 +3838,7 @@
     if (b) return fixSet(w, +b.dataset.s);
     if (v.target.id === "hDel" && confirm("Delete this workout from your history? This cannot be undone.")) {
       log = log.filter((x) => x !== w);
+      GymCloud.drop(w.a);
       saveLog();
       go("history");
       if (!sub) historyPage();
@@ -3860,12 +3865,14 @@
       w.s.splice(i, 1);
       if (!w.s.length) {
         log = log.filter((x) => x !== w);
+        GymCloud.drop(w.a);
         go("history");
       }
       done1("Set deleted.");
     };
     const done1 = (t) => {
       $("sd").close();
+      w.e = Date.now(); /* the corrected one wins over an older copy on another device */
       saveLog();
       if (w.s.length || !sub) historyPage();
       draw();
@@ -4198,6 +4205,8 @@
     const joined = same && same !== old;
     body.m = [...before.filter((x) => x !== old && x !== same), { d, v: joined ? { ...same.v, ...got } : got }].sort((a, b) => (a.d < b.d ? -1 : 1));
     if (!saveBody()) return void (body.m = before);
+    GymCloud.drop(d, false);
+    if (old && old.d !== d) GymCloud.drop(old.d);
     dirty = false;
     go("profile");
     tell1(joined ? `Added to your measurements of ${shortDay(d)}.` : "Measurements saved.");
@@ -4210,6 +4219,7 @@
     const e = entry(sub.slice(2));
     if (!confirm(`Delete all measurements of ${shortDay(e.d)}? This cannot be undone.`)) return;
     body.m = body.m.filter((x) => x !== e);
+    GymCloud.drop(e.d);
     saveBody();
     dirty = false;
     go("profile");
@@ -5162,14 +5172,19 @@
     $("gIn").hidden = !c.uid;
     $("firstG").hidden = !web || inside || !!c.uid;
     $("priv").textContent = c.uid ? "Your data is on this device and in your Google backup. Other people using Gymrep cannot see it." : "Everything you enter is saved on this device only.";
+    $("gGone").hidden = !c.gone;
     if (!c.uid) return;
+    $("gBod").setAttribute("aria-checked", !!c.bo);
+    $("gBodS").textContent = c.bo ? "Included in the backup" : "Only on this device";
+    $("gBodW").hidden = s === "kill";
     $("gMail").textContent = c.mail || "Google account";
     const at = c.at && new Date(c.at),
       when = at && (dayKey(at) === dayKey() ? "today, " : dateText(c.at, { day: "numeric", month: "short" }) + ", ") + at.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
-    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, soon: "New changes are backed up in a moment", offline: "Waiting for internet", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "Please sign in again to go on." }[s];
-    $("gSay").classList.toggle("bad", /later|no|sign/.test(s) && s !== "work");
-    $("gNow").textContent = s === "sign" ? "Sign in" : "Back up now";
+    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, soon: "New changes are backed up in a moment", offline: "Waiting for internet", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "The backup has stopped. Sign in again to go on.", kill: "Your backup is deleted. One step is left: your account entry at Google Firebase." }[s];
+    $("gSay").classList.toggle("bad", /^(later|no|sign|kill)$/.test(s));
+    $("gNow").textContent = { sign: "Sign in", kill: "Finish deleting" }[s] || "Back up now";
     $("gNow").disabled = s === "work";
+    $("gDel").hidden = s === "kill";
   }
   const gSign = () => {
     if (run) return tell1("Finish or stop the set or rest first.");
@@ -5183,9 +5198,55 @@
     drawIns();
     $("start").focus({ preventScroll: true });
   };
-  $("gNow").onclick = () => (GymCloud.state === "sign" ? gSign() : GymCloud.sync(true));
-  $("gBye").onclick = () => GymCloud.signOut();
-  $("gDel").onclick = () => confirm("Delete your Google backup? Your plan and history stay on this device.") && GymCloud.wipe();
+  $("gNow").onclick = () => (GymCloud.state === "sign" ? gSign() : GymCloud.state === "kill" ? GymCloud.wipe(ios && asApp()) : GymCloud.sync(true));
+  $("gBod").onclick = () => GymCloud.backUpBody(!GymCloud.st.bo);
+  /* one question with three answers: "a", "b" or "" (cancel). d = { t, p, a, b, x, red }, texts are ready for the page */
+  const words = (l) => esc(l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0]),
+    ask3 = (d) =>
+      new Promise((ok) => {
+        $("cwT").textContent = d.t;
+        $("cwP").innerHTML = d.p;
+        for (const [id, v] of [["cwA", "a"], ["cwB", "b"], ["cwX", ""]]) {
+          const [t, s] = v ? d[v] : [];
+          $(id).innerHTML = v ? `<b>${t}</b><span>${s}</span>` : d.x || "Cancel";
+          $(id).onclick = () => {
+            ok(v);
+            $("cw").close();
+          };
+        }
+        $("cwB").className = d.red ? "line bad1" : "line";
+        /* the event of an earlier question can arrive when the next one is open already */
+        $("cw").onclose = () => $("cw").open || ok("");
+        $("cw").showModal();
+        $("cwT").focus();
+      });
+  /* works without internet too. Whatever is in no backup is named before it can go */
+  $("gBye").onclick = async () => {
+    $("gBye").disabled = true;
+    await GymCloud.lastTry();
+    $("gBye").disabled = false;
+    if (!GymCloud.st.uid) return;
+    const dev = "this " + device,
+      stays = ["Keep data on " + dev, "Sign in later to go on with the backup"];
+    for (;;) {
+      const now = GymCloud.unsaved(),
+        how = await ask3({
+          t: "Sign out?",
+          p: (now.length ? `<b class="bad">Not backed up yet: ${words(now)}.</b> ${navigator.onLine ? "" : "There is no internet. "}` : "") + (GymCloud.state === "kill" ? "Your backup is deleted, but your account entry is not yet." : "Your Google backup stays."),
+          a: stays,
+          b: ["Remove data from " + dev, "Your plan, history and measurements. Songs and settings stay"],
+        });
+      if (!how) return GymCloud.stay();
+      if (how === "a") return GymCloud.signOut();
+      if (run) return GymCloud.stay(), tell1("Finish or stop the set or rest first.");
+      const lost = GymCloud.unsaved(true),
+        sure = lost.length
+          ? await ask3({ t: "Not everything is saved", p: `Not in any backup: <b>${words(lost)}</b>. If you remove it, this is deleted for good.`, a: stays, b: ["Delete and sign out", "This cannot be undone"], x: "Go back", red: true })
+          : "b";
+      if (sure) return GymCloud.signOut(sure === "b");
+    }
+  };
+  $("gDel").onclick = () => confirm("Delete your Google backup and your Gymrep account entry? Everything stays on this device. Google may ask you to sign in once more.") && GymCloud.wipe(ios && asApp());
   const planSay = (p) => {
     const n = Math.min(7, Math.max(1, +p.nd || 3)),
       l = Object.entries(p.own || {}).filter(([, e]) => !e.gone).length;
@@ -5200,40 +5261,26 @@
         b.disabled = on;
         b.lastElementChild.textContent = on ? "Connecting…" : "Continue with Google";
       }
+      $("gDel").disabled = on;
       $("firstG").disabled = on;
     },
     /* another account on this device: "add", "without" or nothing (cancel) */
-    other: ({ mail, was, lost }) =>
-      new Promise((ok) => {
-        const end = (v) => {
-            ok(v);
-            $("cw").close();
-          },
-          first = () => {
-            $("cwT").textContent = "Add this device's data?";
-            $("cwP").innerHTML = `This device has data from <b>${esc(was)}</b>. You are signing in as <b>${esc(mail)}</b>.`;
-            $("cwA").innerHTML = "<b>Add it to the new account</b><span>Your workouts and measurements from both are joined</span>";
-            $("cwB").innerHTML = "<b>Continue without it</b><span>Removes it from this device. The backup in the old account stays</span>";
-            $("cwX").textContent = "Cancel";
-            $("cwB").className = "line";
-            $("cwB").onclick = () => (lost.length ? warn() : end("without"));
-            $("cwX").onclick = () => end("");
-          },
-          warn = () => {
-            $("cwT").textContent = "Not everything is saved";
-            $("cwP").innerHTML = `Not in any backup yet: <b>${esc(lost.length > 1 ? lost.slice(0, -1).join(", ") + " and " + lost.at(-1) : lost[0])}</b>. If you continue without it, this is deleted for good.`;
-            $("cwB").innerHTML = "<b>Delete and continue</b><span>This cannot be undone</span>";
-            $("cwB").className = "line bad1";
-            $("cwX").textContent = "Go back";
-            $("cwB").onclick = () => end("without");
-            $("cwX").onclick = first;
-            $("cwT").focus();
-          };
-        $("cwA").onclick = () => end("add");
-        $("cw").onclose = () => ok("");
-        first();
-        $("cw").showModal();
-      }),
+    other: async ({ mail, was, lost, saved }) => {
+      const add = ["Add it to the new account", "Your workouts from both are joined"];
+      for (;;) {
+        const how = await ask3({
+          t: "Add this device's data?",
+          p: `This device has data from <b>${esc(was)}</b>. You are signing in as <b>${esc(mail)}</b>.`,
+          a: add,
+          b: ["Continue without it", "Removes it from this device." + (saved ? " The backup in the old account stays" : "")],
+        });
+        if (how !== "b") return how && "add";
+        const sure = lost.length ? await ask3({ t: "Not everything is saved", p: `Not in any backup: <b>${words(lost)}</b>. If you continue without it, this is deleted for good.`, a: add, b: ["Delete and continue", "This cannot be undone"], x: "Go back", red: true }) : "b";
+        if (sure) return sure === "a" ? "add" : "without";
+      }
+    },
+    /* the same account, but its backup was deleted on another device. true = make a new one */
+    askNew: async (mail) => (await ask3({ t: "Start a new backup?", p: `The backup of <b>${esc(mail)}</b> was deleted on another device.`, a: ["Start a new backup", "Saves this device's plan and history again"], b: ["Do not back up", "Everything stays only on this device"] })) === "a",
     /* two different plans: the person decides. true = the one from the backup */
     askPlan: (mine, there, at) =>
       new Promise((ok) => {
@@ -5380,7 +5427,9 @@
     ready = true;
     drawIns();
     const came = GymCloud.back();
-    if (came === "new") tell1("You are signed in. Choose a plan to start.");
+    if (came === "bye") tell1("Signed out. Your data was removed from this device.");
+    else if (came === "join") tell1("Updated with the changes from your other device.");
+    else if (came === "new") tell1("You are signed in. Choose a plan to start.");
     else if (came !== null) tell1(+came ? `Welcome back! ${count1(+came, "workout")} and your plan are here.` : "Welcome back! Your plan is here.");
     /* the loading screen is written in index.html */
     bootEnd(firstTour);
