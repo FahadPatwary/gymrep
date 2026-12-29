@@ -77,6 +77,8 @@ const GymCloud = (() => {
      rev, at, h      the cloud copy we know: its word, its time, and a hash of each part
      pl, pw, b       the plan, the weights and the measurements as they were in that copy
      bo, bq          measurements are backed up (off at first); bq = changed here and not in the cloud yet
+     bh              another account came to this device: measurements stay off here until the person switches them on,
+                     and the ones that account has in the cloud already are left alone
      dl, dp          deleted workouts and measurement days { key: time }; dp = not in the cloud yet
      kill            the backup is deleted, the account entry at Google not yet
      bye             signed out here without Google's code: finish it when the code is loaded */
@@ -105,7 +107,7 @@ const GymCloud = (() => {
     },
     api = { frozen: false },
     /* forget the cloud copy, but never which workouts were deleted */
-    forget = () => ({ rev: "", h: {}, at: 0, pl: "", pw: "", b: "", bo: 0, bq: 0, dp: Object.fromEntries(Object.keys(st.dl || {}).map((k) => [k, 1])) }),
+    forget = () => ({ rev: "", h: {}, at: 0, pl: "", pw: "", b: "", bo: 0, bq: 0, bh: 0, dp: Object.fromEntries(Object.keys(st.dl || {}).map((k) => [k, 1])) }),
     here = () => ({ log: parse(get(LOG), []).filter(okW), plan: get(PART.plan) || "", body: get(PART.body) || "", look: get(PART.look) || "" }),
     days = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k.includes("-"))),
     bodyHash = (t) => {
@@ -117,7 +119,7 @@ const GymCloud = (() => {
     /* to tell later which side changed since the last backup */
     marks = (x) => {
       const p = parse(x.plan, {});
-      return { pl: hash(planText(p)), pw: hash(JSON.stringify(sorted(p.wt || {}))), b: st.bo ? bodyHash(x.body) : "" };
+      return { pl: hash(planText(p)), pw: hash(JSON.stringify(sorted(p.wt || {}))), b: st.bo ? bodyHash(x.body) : st.bh ? st.b : "" };
     },
     /* in words: what is not in the backup. all = also measurements that are not backed up on purpose */
     unsaved = (all) => {
@@ -131,7 +133,7 @@ const GymCloud = (() => {
       return [
         w ? (w === 1 ? "1 workout" : w + " workouts") : t.put.length + t.out.length ? "changes in your history" : "",
         plan ? "changes in your plan" : "",
-        some && (st.bo ? st.b !== now.b : all) ? "body measurements" : "",
+        some && (st.bo ? st.b !== now.b : all && !(st.bh && st.b === bodyHash(x.body))) ? "body measurements" : "",
       ].filter(Boolean);
     },
     headHash = (x) => hash(x.plan + "|" + cloudBody(x) + "|" + x.look),
@@ -208,7 +210,7 @@ const GymCloud = (() => {
       some = x.log.length || Object.keys(parse(x.plan, {}).own || {}).length || parse(x.body, {}).m?.length,
       /* after "Delete my backup" the same person gets a new uid. Google's own number stays the same */
       me = st.was === user.uid || (st.wasG && g ? st.wasG === g : !!mail && st.wasMail === mail),
-      who = { uid: user.uid, mail, wait: 0, was: user.uid, wasG: g, wasMail: mail, gone: 0 };
+      who = { uid: user.uid, mail, wait: 0, was: user.uid, wasG: g, wasMail: mail, gone: 0, ...(st.was && !me ? { bo: 0, bq: 0, bh: 1 } : {}) };
     if (st.was && !me && some) {
       const how = await ui.other({ mail: mail || "the new account", was: st.wasMail || "another Google account", lost: unsaved(true), saved: !!st.rev });
       if (how === "without") return swap(user, who);
@@ -271,7 +273,7 @@ const GymCloud = (() => {
       throw e;
     }
     const b = parse(c?.body, {});
-    keep({ ...who, kill: 0, rev: c?.rev || "", at: c?.at || 0, bo: b.on ? 1 : 0, bq: 0, dl: { ...t.dead, ...b.x }, dp: {}, h: c ? { head: "", ...Object.fromEntries(Object.entries(t.text).map(([k, t]) => [k, hash(t)])) } : {} });
+    keep({ ...who, kill: 0, rev: c?.rev || "", at: c?.at || 0, b: b.on ? bodyHash(c.body) : "", dl: { ...t.dead, ...b.x }, dp: {}, h: c ? { head: "", ...Object.fromEntries(Object.entries(t.text).map(([k, t]) => [k, hash(t)])) } : {} });
     keep(marks(here()));
     back(c ? String(log.length) : "new");
     ui.reload(!c);
@@ -369,7 +371,7 @@ const GymCloud = (() => {
       rev: c.rev,
       at: c.at,
       dl: dead,
-      ...(st.bq ? {} : { bo: cb.on ? 1 : 0 }),
+      ...(st.bq || st.bh ? {} : { bo: cb.on ? 1 : 0 }),
       pl: hash(planText(plan)),
       pw: wtHash(plan),
       b: cb.on ? bodyHash(c.body) : "",
@@ -386,7 +388,7 @@ const GymCloud = (() => {
     const x = here(),
       t = todo(x),
       t0 = Date.now(),
-      bq = st.bq;
+      { bq, bh } = st;
     if (!t.any && rev) return (err = ""), (last = Date.now()), true;
     const mark = marks(x),
       head = headHash(x),
@@ -394,7 +396,7 @@ const GymCloud = (() => {
       ok = await lib.f.runTransaction(lib.db, async (tr) => {
         const s = await tr.get(p.head);
         if ((s.exists() ? s.data().rev : "") !== rev) return false;
-        tr.set(p.head, next);
+        tr.set(p.head, bh ? { ...next, body: s.exists() ? s.data().body : "" } : next);
         for (const k of t.put) tr.set(p.month(k), { d: t.m[k] });
         for (const k of t.out) tr.delete(p.month(k));
         return true;
@@ -407,7 +409,7 @@ const GymCloud = (() => {
       h: { head, ...Object.fromEntries(Object.entries(t.m).map(([k, d]) => [k, hash(d)])) },
       ...mark,
       /* deleted or switched while this was on its way: still to do */
-      dp: Object.fromEntries(Object.keys(st.dp || {}).filter((k) => st.dl[k] >= t0).map((k) => [k, 1])),
+      dp: Object.fromEntries(Object.keys(st.dp || {}).filter((k) => st.dl[k] >= t0 || (bh && k.includes("-"))).map((k) => [k, 1])),
       bq: st.bq === bq ? 0 : st.bq,
     });
     err = "";
@@ -547,7 +549,7 @@ const GymCloud = (() => {
       keep(yes ? { dl: { ...dl, [key]: Date.now() }, dp: { ...dp, [key]: 1 } } : { dl, dp });
     },
     backUpBody(on) {
-      keep({ bo: on ? 1 : 0, bq: (st.bq || 0) + 1 });
+      keep({ bo: on ? 1 : 0, bq: (st.bq || 0) + 1, bh: 0 });
       sync(true);
     },
     /* what happened before the page was loaded again, asked once */
@@ -565,7 +567,7 @@ const GymCloud = (() => {
       if (!store || !/^https?:$/.test(location.protocol)) return;
       /* this device lost its data but remembers the backup: join again, never delete the cloud copy */
       const had = Object.keys(st.h || {}).length > 1;
-      if (st.rev && (parse(get(PART.plan), null) === null || (had && !Array.isArray(parse(get(LOG), null))) || (st.b && st.b !== bodyHash("") && !parse(get(PART.body), null)))) keep({ ...forget(), bo: st.bo, bq: st.bq });
+      if (st.rev && (parse(get(PART.plan), null) === null || (had && !Array.isArray(parse(get(LOG), null))) || (st.b && st.b !== bodyHash("") && !parse(get(PART.body), null)))) keep({ ...forget(), bo: st.bo, bq: st.bq, bh: st.bh });
       addEventListener("online", () => later(1000));
       addEventListener("offline", show);
       if (st.wait) {

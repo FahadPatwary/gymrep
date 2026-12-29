@@ -5175,7 +5175,7 @@
     $("gGone").hidden = !c.gone;
     if (!c.uid) return;
     $("gBod").setAttribute("aria-checked", !!c.bo);
-    $("gBodS").textContent = c.bo ? "Included in the backup" : "Only on this device";
+    $("gBodS").textContent = c.bo ? "Included in the backup" : c.bh ? "Off. Changes made here are not backed up" : "Only on this device";
     $("gBodW").hidden = s === "kill";
     $("gMail").textContent = c.mail || "Google account";
     const at = c.at && new Date(c.at),
