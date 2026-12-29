@@ -134,11 +134,12 @@
     stAsk = false /* it can still be changed on Today */,
     own = {},
     done = {},
+    todo1 = {} /* checklist: what the person wants to do today, when it differs from the plan { exercise: [{ n: reps or seconds, w: kg }] } */,
     cur = "",
     dn = 1,
     nd = 3 /* how many different workouts the plan has, 1 to 7. They are done in turn, not tied to weekdays */,
     perWeek = 0 /* on how many days a week the person wants to train; 0 = as many as there are workouts */,
-    mode = "ear",
+    mode = "ear" /* ear = a voice leads, coach = the screen counts and waits, list = a checklist without any counting */,
     chg = 30,
     snd = true,
     voice = true,
@@ -163,7 +164,9 @@
     else if (!["rep-coach-1", "rep-coach-guide", "rep-coach-log"].some((k) => localStorage.getItem(k))) [st, stAsk] = ["short", true];
     own = s.own || {};
     cur = s.cur || cur;
-    mode = s.ear ? s.mode : "ear";
+    /* "tap" (count each rep yourself) was replaced by the checklist in version 45 */
+    mode = !s.ear ? "ear" : s.mode === "tap" ? "list" : /^(ear|coach|list)$/.test(s.mode) ? s.mode : "ear";
+    if (s.td && typeof s.td === "object") todo1 = s.td;
     chg = s.chg ?? 30;
     snd = s.snd ?? true;
     voice = s.voice ?? true;
@@ -228,6 +231,7 @@
     if (m.some((e) => e.d && e.d !== "0" && e.d.includes(dn) && done[e.id]))
       dn = (dn % nd) + 1;
     done = {};
+    todo1 = {};
     cur = "";
   }
   /* tells cloud.js that something changed, so the Google backup can follow */
@@ -243,6 +247,7 @@
           stq: stAsk || undefined,
           own,
           done,
+          td: Object.keys(todo1).length ? todo1 : undefined,
           cur,
           dn,
           nd,
@@ -302,8 +307,9 @@
     },
     todays = () => log.find((w) => w.d === day && w.n === dn);
   /* got = reps or seconds really done; nothing = the whole set was marked as done */
-  function record(e, got) {
-    const t = Date.now(),
+  /* o: from the checklist { w: weight in kg, k: which circle, t: time } */
+  function record(e, got, o) {
+    const t = o?.t || Date.now(),
       n = got ?? (timed(e) ? e.hold : e.reps);
     let w = todays();
     if (!w) {
@@ -314,13 +320,15 @@
     w.z = lastAt = t;
     /* what the whole day asked for, so Profile can tell how much of it was done */
     w.pl = Object.fromEntries(all().map((x) => [x.id, x.sets]));
-    w.s.push({ i: e.id, x: e.name, g: e.g, [timed(e) ? "q" : "r"]: n, w: hasW(e) ? wt[e.id] || 0 : 0, t });
+    w.s.push({ i: e.id, x: e.name, g: e.g, [timed(e) ? "q" : "r"]: n, w: o ? o.w : hasW(e) ? wt[e.id] || 0 : 0, t, ...(o ? { k: o.k } : {}) });
+    /* ticks can come long after the exercise, so they do not tell how long the workout was */
+    if (o) w.c = 1;
     saveLog();
   }
-  function unrecord(e) {
+  function unrecord(e, set) {
     const w = todays();
     if (!w) return;
-    const i = w.s.map((s) => s.i).lastIndexOf(e.id);
+    const i = set ? w.s.indexOf(set) : w.s.map((s) => s.i).lastIndexOf(e.id);
     if (i >= 0) w.s.splice(i, 1);
     if (w.s.length) w.e = Date.now();
     else {
@@ -531,17 +539,15 @@
     musicGo();
     reps = 0;
     const q = [{ k: "ready", s: 5, rep: 1 }];
-    if (mode === "coach" || timed(e)) {
-      let o = order(e);
-      if (!o.length) o = ["up"];
-      for (let r = 1; r <= e.reps; r++)
-        o.forEach((k, j) => {
-          const last = j === o.length - 1 && !timed(e),
-            s = secs(e, k) || 1,
-            x = last && r === e.reps - 1 && voice ? lastOne(e, k, s) : null;
-          q.push({ k, s: x ? x.s : s, rep: r, last, before: x?.before });
-        });
-    } else q.push({ k: "tap", s: 1e6, rep: 0 });
+    let o = order(e);
+    if (!o.length) o = ["up"];
+    for (let r = 1; r <= e.reps; r++)
+      o.forEach((k, j) => {
+        const last = j === o.length - 1 && !timed(e),
+          s = secs(e, k) || 1,
+          x = last && r === e.reps - 1 && voice ? lastOne(e, k, s) : null;
+        q.push({ k, s: x ? x.s : s, rep: r, last, before: x?.before });
+      });
     begin(q);
   }
   function count(quiet) {
@@ -592,16 +598,6 @@
       beep(880, 0.15, 0.2);
       beep(1175, 0.4, 0.4);
       say(["rest-over"]);
-      draw();
-      return;
-    }
-    if (p.k === "hold" && p.tap) {
-      count();
-      if (reps >= ex().reps) return finish();
-      run.q = [{ k: "tap", s: 1e6 }];
-      run.i = 0;
-      run.end = now() + 1e9;
-      beep(880);
       draw();
       return;
     }
@@ -660,10 +656,7 @@
     let f = 0;
     if (run) {
       const p = run.q[run.i];
-      f =
-        p.k === "tap"
-          ? reps / ex().reps
-          : 1 - (run.paused ? run.left : run.end - now()) / (p.s * 1000);
+      f = 1 - (run.paused ? run.left : run.end - now()) / (p.s * 1000);
     }
     $("ring").setAttribute(
       "stroke-dashoffset",
@@ -671,7 +664,7 @@
     );
     if (fullShown) $("flBar").style.transform = `scaleX(${Math.min(1, Math.max(0, f))})`;
   }
-  const tapHold = (e) => e.first !== "one" && e.hold > 0;
+  const hasHold = (e) => e.first !== "one" && e.hold > 0;
   const mmss = (s) =>
     s >= 60
       ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
@@ -713,17 +706,15 @@
     settingsPage();
     draw();
   }
-  const teaching = (e, k) => teach && !timed(e) && !run?.paused && !run?.q[run.i].tap && /^(down|hold|up)$/.test(k);
+  const teaching = (e, k) => teach && !timed(e) && !run?.paused && /^(down|hold|up)$/.test(k);
   function tell(e, p, k, fin) {
     if (run?.paused) return "Tap Resume when you are ready to carry on.";
     if (k === "idle") {
       if (fin) return "You finished every set for today. Well done!";
       if (mode === "ear")
         return msg || (ownApp() ? "The coach speaks over your music. Keep this app open and the screen on." : "") || "A voice leads every set and rest, so pocket your phone. Press an earbud to pause, twice to skip.";
-      if (mode === "coach" || timed(e)) return "Tap Start set, then follow the screen. It counts for you and times your rest.";
-      return "Go at your own speed. Tap the big dial " + (tapHold(e) ? "when you reach the hold." : "after each rep.");
+      return "Tap Start set, then follow the screen. It counts for you and times your rest.";
     }
-    if (p.tap) return "Stay still. The rep counts when this reaches 0.";
     return {
       ready: "Get into position. The set starts at 0.",
       down: "Go slowly for " + secsText(e.down) + ".",
@@ -732,7 +723,6 @@
       one: "One full movement for each count.",
       go: "Keep moving until the time is up.",
       rest: run?.ear ? "Catch your breath. The next set starts by itself." : "Catch your breath. Tap Start set after the beep.",
-      tap: tapHold(e) ? "Tap the dial when you reach the hold." : "Tap the dial after each rep.",
     }[k];
   }
   let pic = ""; /* the exercise picture now on screen */
@@ -808,7 +798,6 @@
             one: "Move",
             go: "Keep going",
             rest: "Rest",
-            tap: tapHold(e) ? "Tap to hold" : "Tap each rep",
           }[k],
     );
     set(
@@ -817,11 +806,9 @@
         ? timed(e)
           ? mmss(e.hold)
           : e.reps
-        : k === "ready" || k === "rest" || one || p.tap
+        : k === "ready" || k === "rest" || one
           ? mmss(s)
-          : k === "tap"
-            ? reps
-            : p.rep,
+          : p.rep,
     );
     $("num").className =
       "big" + (["", " mid", " long"][Math.min(2, Math.max(0, $("num").textContent.length - 3))]);
@@ -835,15 +822,11 @@
           : e.reps === 1
             ? "rep"
             : "reps"
-        : k === "tap"
-          ? `of ${e.reps} reps`
-          : p.tap
-            ? `rep ${reps + 1} of ${e.reps}`
-            : k === "ready" || k === "rest" || one
-              ? s < 60
-                ? "seconds"
-                : "minutes"
-              : `of ${e.reps}, ${s}s left`,
+        : k === "ready" || k === "rest" || one
+          ? s < 60
+            ? "seconds"
+            : "minutes"
+          : `of ${e.reps}, ${s}s left`,
     );
     set(
       "main",
@@ -853,11 +836,7 @@
           : "Start set"
         : run.paused
           ? "Resume"
-          : k === "tap"
-            ? tapHold(e)
-              ? "Start hold"
-              : "Count rep"
-            : "Pause",
+          : "Pause",
     );
     $("a").hidden = false;
     $("b").hidden = !run && !d;
@@ -877,9 +856,7 @@
               : "Add 15 seconds"
             : k === "ready"
               ? "Skip countdown"
-              : k === "tap" || p?.tap
-                ? "Undo rep"
-                : "Repeat last rep",
+              : "Repeat last rep",
     );
     set(
       "b",
@@ -920,7 +897,7 @@
     if (!run && finished()) return go("today");
     begins();
   }
-  /* starts a set, or pauses, resumes or counts */
+  /* starts a set, or pauses or resumes */
   function begins() {
     if (!run && mode === "ear") return earStart();
     wake();
@@ -930,11 +907,6 @@
       run.end = now() + run.left;
       run.paused = false;
       lastTick = now();
-    } else if (p.k === "tap") {
-      const e = ex();
-      if (tapHold(e)) return begin([{ k: "hold", s: e.hold, tap: 1 }]);
-      count();
-      if (reps >= e.reps) return finish();
     } else {
       run.left = run.end - now();
       run.paused = true;
@@ -985,9 +957,6 @@
       run.end = now();
       step();
       return;
-    } else if (p.k === "tap") reps = Math.max(0, reps - 1);
-    else if (p.tap) {
-      run = { q: [{ k: "tap", s: 1e6 }], i: 0, end: now() + 1e9 };
     } else {
       const r = Math.max(1, p.rep - 1);
       reps = r - 1;
@@ -1641,7 +1610,7 @@
     timed(e)
       ? `${e.sets > 1 ? e.sets + " sets of " : ""}${e.hold < 60 ? e.hold + " seconds" : +(e.hold / 60).toFixed(1) + (e.hold === 60 ? " minute" : " minutes")}`
       : `${e.sets} ${e.sets === 1 ? "set" : "sets"} of ${e.reps} reps` +
-        (tapHold(e) ? `, ${e.hold}s hold` : "");
+        (hasHold(e) ? `, ${e.hold}s hold` : "");
   const left = (l) =>
     Math.round(
       l.reduce(
@@ -1725,6 +1694,7 @@
     if (to === "history" && s && !validSub(s)) s = "";
     if (to === "profile" && s && !validBody(s)) s = "";
     if (to === "plan" && s && !["new", "add", "paste"].includes(s) && !every().some((e) => e.id === s)) s = "";
+    if (to === "workout" && mode === "list" && !run) return location.replace("#today");
     if (to === page && s === sub) return;
     if (page === "workout" && inSet()) {
       location.replace("#workout");
@@ -1780,7 +1750,7 @@
   function askLeave(to) {
     if ($("leave").open) return;
     const p = run.q[run.i],
-      paused = run.paused || p.k === "tap";
+      paused = run.paused;
     let stopIt = false;
     if (!paused) {
       if (run.ear) earOff();
@@ -1837,17 +1807,24 @@
     $("dayname").textContent = dayName(dn);
     $("tdays").innerHTML = dayTabs(dn);
     $("prog").innerHTML = `<i style="width:${sets ? (100 * ok) / sets : 0}%"></i>`;
-    $("sum").textContent = `${ok} of ${sets} sets done${m ? `, about ${m} minutes left` : ""}`;
+    const ck = mode === "list",
+      open1 = l.filter((x) => did(x) < x.sets).length;
+    $("sum").textContent = `${ok} of ${sets} sets done${ck ? (open1 ? `, ${count1(open1, "exercise")} left` : "") : m ? `, about ${m} minutes left` : ""}`;
     $("card").innerHTML = !e
       ? "<div><h2>No exercises yet</h2><p>Add some to this workout to begin.</p></div>"
       : fin
         ? `${tile(e)}<div><small>Workout done</small><h2>Well done!</h2><p>You finished every set for today.</p></div>`
         : `${tile(e)}<div><small>${ok ? "Up next" : "First up"}</small><h2>${esc(e.name)}</h2><p>${esc(full(e))}${done[e.id] ? `, ${did(e)} done` : ""}</p></div>${ASK(e)}`;
     firstCard();
-    $("start").hidden = fin && !run && !todays();
+    /* the checklist needs no start button: the list is the workout */
+    const quiet = ck && !!e && !fin;
+    $("hero").classList.toggle("slim", quiet);
+    $("card").hidden = quiet;
+    $("todayTip").textContent = ck ? "Tick what you have done. Tap the numbers to change them." : "Tap one to do it now.";
+    $("start").hidden = quiet || (fin && !run && !todays());
     $("start").textContent = !e ? "Add an exercise" : fin && !run ? "See this workout" : run || ok ? "Continue workout" : "Start workout";
     $("how2").hidden = !e || fin;
-    $("modeName").textContent = "Counting: " + { ear: "Earbuds", coach: "Coach me", tap: "I'll tap" }[mode];
+    $("modeName").textContent = "Counting: " + { ear: "Earbuds", coach: "Coach me", list: "Checklist" }[mode];
     const html = groups(l)
       .map(([g, x]) => {
         const t = sum(x, (y) => y.sets),
@@ -1866,7 +1843,9 @@
         );
       })
       .join("");
-    $("list").innerHTML = $("sideList").innerHTML = html;
+    $("sideList").innerHTML = html;
+    if (ck) checks(l, did);
+    else $("list").innerHTML = html;
     /* on wide screens, bring the current exercise into view when it changes */
     const here = page === "workout" && $("sideList").querySelector(".on");
     if (here && e.id !== lastSide) {
@@ -1880,6 +1859,153 @@
     if (page === "history") historyPage();
     if (page === "profile") profilePage();
   }
+  /* ---------- CHECKLIST ----------
+     Like a shopping list: a circle for each set, a box for the whole exercise. No voice, no timer.
+     A tick saves what was planned; the numbers can be changed for each set. */
+  const plan1 = (e, i) => todo1[e.id]?.[i] ?? { n: timed(e) ? e.hold : e.reps, w: hasW(e) ? wt[e.id] || 0 : 0 };
+  /* which circles are ticked: the saved set, or {} when it was done but its entry is not in this workout */
+  function slots(e) {
+    const n = Math.min(e.sets, done[e.id] || 0),
+      out = Array(e.sets).fill(null),
+      saved = n ? (todays()?.s.filter((s) => s.i === e.id) || []).slice(-n) : [],
+      rest = [];
+    for (const s of saved) s.k >= 0 && s.k < e.sets && !out[s.k] ? (out[s.k] = s) : rest.push(s);
+    for (const s of [...rest, ...Array(n - saved.length).fill({})]) out[out.indexOf(null)] = s;
+    return out;
+  }
+  const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5" /></svg>';
+  let popped = ""; /* the circle or box that was just ticked: only this one moves */
+  function checks(l, did) {
+    const at = $("list").contains(document.activeElement) && document.activeElement.dataset.c;
+    $("list").innerHTML = groups(l)
+      .map(([g, x]) => {
+        const t = x.reduce((a, e) => a + e.sets, 0),
+          d = x.reduce((a, e) => a + did(e), 0);
+        return `<li class="grp"><details${(folds[g] ?? true) ? " open" : ""}><summary class="g" data-f="${g}"><h3>${g}</h3><span>${d >= t ? "Done" : `${d} of ${t} sets`}</span></summary><ul>${x.map((e) => checkRow(e, did(e))).join("")}</ul></details></li>`;
+      })
+      .join("");
+    popped = "";
+    if (at) [...$("list").querySelectorAll("[data-c]")].find((b) => b.dataset.c === at)?.focus({ preventScroll: true });
+  }
+  function checkRow(e, n) {
+    const id = esc(e.id),
+      name = esc(e.name),
+      kg = kgOf(e),
+      pop = (c) => (popped === c ? " pop" : ""),
+      all1 = n >= e.sets;
+    return `<li class="ck${all1 ? " full" : ""}"><button class="ckb${pop(e.id)}" data-box="${id}" data-c="${id}" role="checkbox" aria-checked="${all1 ? "true" : n ? "mixed" : "false"}" aria-label="${name}, whole exercise"><i>${all1 ? CHECK : ""}</i></button><div class="ckm"><b>${name}</b><button class="ckn" data-num="${id}" data-c="${id}/n" aria-label="Change reps or weight of ${name}"><span>${e.sets} × ${work(e)}${timed(e) ? "" : " reps"}${kg ? ", " + kg : ""}</span>${hasW(e) && !kg ? "<em>Add weight</em>" : ""}</button>${e.sets < 2 ? "" : `<div class="cks">${slots(e)
+      .map((s, i) => {
+        const v = s && (s.q ?? s.r),
+          other = v && v !== (timed(e) ? e.hold : e.reps),
+          text = other ? (timed(e) ? mmss(v) : v) : "";
+        return `<button class="ckc${s ? " on" : ""}${pop(e.id + "/" + i)}" data-set="${id}" data-k="${i}" data-c="${id}/${i}" role="checkbox" aria-checked="${!!s}" aria-label="${name}, set ${i + 1}${text ? ", " + text : ""}"><i>${s ? text || CHECK : i + 1}</i></button>`;
+      })
+      .join("")}</div>`}</div>${ASK(e)}</li>`;
+  }
+  /* tick or untick. ks = the circles, on = the new state */
+  function tickSets(e, ks, on) {
+    const now1 = slots(e),
+      was = finished();
+    let t = Date.now();
+    /* sets saved by a coach get a fixed circle too, so the others stay where they are */
+    now1.forEach((s, i) => s?.i && (s.k = i));
+    for (const k of ks) {
+      if (!!now1[k] === on) continue;
+      if (on) {
+        const p = plan1(e, k);
+        record(e, p.n, { w: p.w, k, t: t++ });
+        done[e.id] = Math.min(e.sets, (done[e.id] || 0) + 1);
+      } else {
+        /* ticked again after a mistake, it has the same numbers as before */
+        const s = now1[k],
+          keep = s.i && { n: s.q ?? s.r, w: s.w || 0 },
+          p = plan1(e, k);
+        if (keep && (keep.n !== p.n || keep.w !== p.w)) (todo1[e.id] ||= [])[k] = keep;
+        if (s.i) unrecord(e, s);
+        done[e.id] = Math.max(0, (done[e.id] || 0) - 1);
+      }
+    }
+    /* another way of counting goes on where the list was left */
+    cur = (done[e.id] || 0) >= e.sets ? after(e.id)?.id || e.id : e.id;
+    save();
+    list();
+    draw();
+    if (!was && finished()) scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" });
+  }
+  const byId = (id) => all().find((e) => e.id === id);
+  function clickCheck(b) {
+    if (run) return tell1("Finish or stop the set or rest first.");
+    const e = byId(b.dataset.box ?? b.dataset.set ?? b.dataset.num);
+    if (!e) return;
+    if (b.dataset.num) return askNums(e);
+    popped = b.dataset.c;
+    if (b.dataset.box) tickSets(e, [...Array(e.sets).keys()], (done[e.id] || 0) < e.sets);
+    else tickSets(e, [+b.dataset.k], !slots(e)[+b.dataset.k]);
+  }
+  /* the numbers of each set. A change is copied to the later sets that are not ticked and were not typed in */
+  function askNums(e) {
+    const now1 = slots(e),
+      kg1 = !timed(e),
+      min1 = timed(e) && e.hold >= 60,
+      show = (n) => (min1 ? +(n / 60).toFixed(2) : n),
+      first = now1.map((s, i) => (s?.i ? { n: s.q ?? s.r, w: s.w || 0 } : { ...plan1(e, i) })),
+      fw = (w) => (w ? round1(shown(w)) : "");
+    $("ckT").textContent = e.name;
+    $("ckH").innerHTML = `<span></span><span>${timed(e) ? (min1 ? "Minutes" : "Seconds") : "Reps"}</span>${kg1 ? `<span>Weight, ${unit}</span>` : ""}`;
+    $("ckL").className = kg1 ? "" : "one";
+    $("ckL").innerHTML = first
+      .map((p, i) => `<div><b>Set ${i + 1}${now1[i] ? CHECK : ""}</b><input data-n type="number" inputmode="${min1 ? "decimal" : "numeric"}" min="${min1 ? 0.1 : 1}" max="${min1 ? 120 : 7200}" step="${min1 ? "any" : 1}" required value="${show(p.n)}" aria-label="Set ${i + 1}, ${timed(e) ? (min1 ? "minutes" : "seconds") : "reps"}" />${kg1 ? `<input data-w type="number" inputmode="decimal" min="0" max="1000" step="any" value="${fw(p.w)}" aria-label="Set ${i + 1}, weight in ${unit}" />` : ""}</div>`)
+      .join("");
+    $("ckP").textContent = kg1 ? "The last weight is used next time too." : "Only for today. Change it for every time in Plan.";
+    const rows = [...$("ckL").children],
+      typed = new Set();
+    $("ckL").oninput = (v) => {
+      const at = rows.indexOf(v.target.parentNode),
+        sel1 = "n" in v.target.dataset ? "[data-n]" : "[data-w]";
+      typed.add(v.target);
+      rows.slice(at + 1).forEach((r, i) => {
+        const x = r.querySelector(sel1);
+        if (!now1[at + 1 + i] && !typed.has(x)) x.value = v.target.value;
+      });
+    };
+    $("ckF").onsubmit = (v) => {
+      v.preventDefault();
+      const w = todays();
+      let fixed = false;
+      const next = rows.map((r, i) => {
+        const a = r.querySelector("[data-n]").value,
+          b = r.querySelector("[data-w]")?.value;
+        return {
+          n: a === String(show(first[i].n)) ? first[i].n : Math.max(1, Math.round(+a * (min1 ? 60 : 1))),
+          w: b === undefined || b === String(fw(first[i].w)) ? first[i].w : Math.min(1000, toKg(+b || 0)),
+        };
+      });
+      next.forEach((p, i) => {
+        const s = now1[i];
+        if (!s?.i || (p.n === first[i].n && p.w === first[i].w)) return;
+        s[timed(e) ? "q" : "r"] = p.n;
+        s.w = p.w;
+        fixed = true;
+      });
+      if (fixed) {
+        w.e = Date.now();
+        saveLog();
+      }
+      const top = next.at(-1).w;
+      if (kg1 && top !== first.at(-1).w) top ? (wt[e.id] = top) : delete wt[e.id];
+      /* only what differs from the plan is remembered for today */
+      delete todo1[e.id];
+      const diff = next.map((p, i) => (p.n === plan1(e, i).n && p.w === plan1(e, i).w ? null : p));
+      if (diff.some(Boolean)) todo1[e.id] = diff;
+      $("ck").close();
+      save();
+      list();
+      draw();
+    };
+    $("ck").showModal();
+    $("ckT").focus();
+  }
+  $("ckX").onclick = () => $("ck").close();
   /* a new person chooses how much to start with. The card goes away with "Use this plan", the first change to the plan or the first set */
   const choosing = () => stAsk && !run && !log.length && !Object.keys(own).length && !Object.keys(done).length;
   function firstCard() {
@@ -1921,7 +2047,9 @@
   $("list").onclick = $("sideList").onclick = (v) => {
     const s = v.target.closest("summary"),
       p = v.target.closest("[data-p]"),
-      q = v.target.closest("[data-eg]");
+      q = v.target.closest("[data-eg]"),
+      c = v.target.closest("[data-c]");
+    if (c) return clickCheck(c);
     if (q) return askEg(all().find((x) => x.id === q.dataset.eg));
     if (s) folds[s.dataset.f] = !s.parentNode.open;
     if (!p) return;
@@ -2523,7 +2651,7 @@
     egBack = null;
     const p = run && run.q[run.i];
     /* a rest may run on, unless the voice would start the next set by itself */
-    if (p && !run.paused && p.k !== "tap" && (run.ear || p.k !== "rest")) {
+    if (p && !run.paused && (run.ear || p.k !== "rest")) {
       if (run.ear) earOff();
       else {
         run.left = run.end - now();
@@ -3555,7 +3683,8 @@
     lifted = (l) => l.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0),
     dateText = (t, o = { weekday: "short", day: "numeric", month: "short" }) => new Date(t).toLocaleDateString("en", o),
     count1 = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`,
-    minutes = (w) => Math.max(1, Math.round((w.z - w.a) / 60000)),
+    /* 0 = not known: ticked in the checklist */
+    minutes = (w) => (w.c ? 0 : Math.max(1, Math.round((w.z - w.a) / 60000))),
     findW = (a) => log.find((w) => String(w.a) === a);
   /* every workout that has this exercise: its date and its sets */
   const sessions = (id) =>
@@ -3640,6 +3769,7 @@
       [long1(l.reduce((a, w) => a + minutes(w), 0)), "in the gym"],
       [Math.round(shown(kg)).toLocaleString("en"), unit + " lifted"],
     ]
+      .filter((_, i) => i !== 1 || !l.length || l.some(minutes))
       .map(([v, t]) => `<div><b>${v}</b><span>${t}</span></div>`)
       .join("");
     $("hHalf").hidden = n === Object.keys(did).length;
@@ -3652,7 +3782,7 @@
     return `<li class="grp"><ul>${l
       .map((w) => {
         const b = nb.get(w.a).size;
-        return `<li class="${now === "w/" + w.a ? "on" : ""}"><button class="pick chev" data-h="w/${w.a}"><span class="date"><b>${new Date(w.a).getDate()}</b>${dateText(w.a, { weekday: "short" })}</span><span><b>${esc(w.name)}</b><span class="sb">${count1(w.s.length, "set")}, ${long1(minutes(w))}${b ? `<em class="nbest">${count1(b, "new best")}</em>` : ""}</span></span></button></li>`;
+        return `<li class="${now === "w/" + w.a ? "on" : ""}"><button class="pick chev" data-h="w/${w.a}"><span class="date"><b>${new Date(w.a).getDate()}</b>${dateText(w.a, { weekday: "short" })}</span><span><b>${esc(w.name)}</b><span class="sb">${count1(w.s.length, "set")}${minutes(w) ? ", " + long1(minutes(w)) : ""}${b ? `<em class="nbest">${count1(b, "new best")}</em>` : ""}</span></span></button></li>`;
       })
       .join("")}</ul></li>`;
   }
@@ -3717,7 +3847,7 @@
       w.s.forEach((s, i) => by.set(s.i, [...(by.get(s.i) || []), [s, i]]));
       $("hT").textContent = w.name;
       $("hBody").innerHTML =
-        `<p class="soft">${dateText(w.a, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p><div class="stats sum3"><div><b>${want ? `${want[0]} of ${want[1]}` : w.s.length}</b><span>${!want && w.s.length === 1 ? "set" : "sets"}</span></div><div><b>${long1(minutes(w))}</b><span>time</span></div>${kg ? `<div><b>${Math.round(shown(kg)).toLocaleString("en")}</b><span>${unit} lifted</span></div>` : ""}</div><p class="tip">Tap a set to correct it. Tap an exercise to see its progress.</p>` +
+        `<p class="soft">${dateText(w.a, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p><div class="stats sum3"><div><b>${want ? `${want[0]} of ${want[1]}` : w.s.length}</b><span>${!want && w.s.length === 1 ? "set" : "sets"}</span></div>${minutes(w) ? `<div><b>${long1(minutes(w))}</b><span>time</span></div>` : ""}${kg ? `<div><b>${Math.round(shown(kg)).toLocaleString("en")}</b><span>${unit} lifted</span></div>` : ""}</div><p class="tip">Tap a set to correct it. Tap an exercise to see its progress.</p>` +
         [...by.values()]
           .map(
             (l) =>
@@ -3904,6 +4034,7 @@
     v = Math.min(1000, Math.max(0, round1(v)));
     if (v) wt[e.id] = toKg(v);
     else delete wt[e.id];
+    delete todo1[e.id];
     save();
     list();
     draw();
@@ -4634,7 +4765,7 @@
   }
   /* the two buttons on the Profile page */
   function drawDoors() {
-    for (const x of document.querySelectorAll('.mode[data-m="ear"] .tx span')) x.textContent = "A voice leads. " + (ownApp() ? "Keep this app open and the screen on." : "Phone in your pocket.");
+    for (const x of document.querySelectorAll('.mode[data-m="ear"] .tx span')) x.textContent = "A voice leads. The next set starts by itself." + (ownApp() ? " Keep the screen on." : "");
     $("dHist").textContent = log.length ? count1(log.length, "workout") : "No workouts";
     $("dMus").textContent = ownApp() ? "My music app" : songs.length ? count1(songs.length, "song") : "Add songs";
   }
@@ -4919,6 +5050,7 @@
       ([id, name, about]) =>
         `<button data-w="${id}" aria-pressed="${id === who}"><b>${name}</b><span>${about}</span></button>`,
     ).join("");
+    $("who").closest("section").hidden = mode === "list";
     $("chg").parentNode.hidden = mode !== "ear";
     $("snd").parentNode.hidden = $("voice").parentNode.hidden = mode === "ear";
     for (const b of document.querySelectorAll(".mode")) b.setAttribute("aria-pressed", b.dataset.m === mode);
@@ -4959,6 +5091,7 @@
     run = null;
     reps = 0;
     done = {};
+    todo1 = {};
     cur = "";
     save();
     list();
@@ -5346,12 +5479,13 @@
   const isNew = () => !run && !all().some((x) => done[x.id]),
     STEPS = [
       { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your workouts and exercises here." },
-      { at: () => document.querySelector("#card .ask") || document.querySelector("#list .ask"), t: () => "Not sure how?", p: () => "Tap ? to see the move." },
+      { at: () => [...document.querySelectorAll("#card .ask, #list .ask")].find((b) => b.offsetHeight), t: () => "Not sure how?", p: () => "Tap ? to see the move." },
       {
         at: () => $("how2"),
         t: () => (mode === "ear" ? "A voice leads you" : "Your way to count"),
-        p: () => (mode === "ear" ? "Want to watch the screen or tap instead? Change it here." : "Voice, screen or tapping. Change it here."),
+        p: () => (mode === "ear" ? "Want to watch the screen or only tick a list? Change it here." : "Voice, screen or checklist. Change it here."),
       },
+      { at: () => document.querySelector("#list .ckb"), t: () => "Tick what is done", p: () => "The box is the whole exercise. A circle is one set." },
       { at: () => $("start"), t: () => "Ready?", p: () => (isNew() ? "Tap Start workout to begin your first exercise." : "This button always takes you to what comes next.") },
     ],
     seenIt = () => {

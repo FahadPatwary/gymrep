@@ -1,6 +1,6 @@
 /* Keeps the whole app on the device so it opens with no internet.
    IMPORTANT: change VERSION every time you change any file, or phones keep the old one. */
-const VERSION = '44';
+const VERSION = '45';
 const PREFIX = 'rep-coach-files-';
 const CACHE = PREFIX + VERSION;
 const FILES = [

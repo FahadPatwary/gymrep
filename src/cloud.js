@@ -145,7 +145,7 @@ const GymCloud = (() => {
     },
     /* only what is worth a backup: not which exercise is open, today's ticks (they are in the history) or this device's voice */
     headHash = (x) => {
-      const { done, cur, dn, day, at, full, mode, chg, ear, sp, tp, auto, snd, voice, who, stq, ...p } = parse(x.plan, {});
+      const { done, td, cur, dn, day, at, full, mode, chg, ear, sp, tp, auto, snd, voice, who, stq, ...p } = parse(x.plan, {});
       return hash(JSON.stringify(sorted(p)) + "|" + cloudBody(x) + "|" + x.look);
     },
     /* what is not in the cloud yet */

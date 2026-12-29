@@ -43,7 +43,7 @@ Counting reps, holding the weight and timing the rest is a lot to think about in
 
 ## What can it do?
 
-- **Count your reps.** Pick one of four voices, or tap to count yourself.
+- **Count your reps.** Pick one of four voices, or watch the screen.
 - **Time your rest.** You always see how long is left before the next set.
 - **Show you how.** Every exercise in the list has a moving example with three short steps.
 - **Start small.** Choose a short plan, a full plan, or build your own.
