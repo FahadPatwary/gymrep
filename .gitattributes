@@ -3,3 +3,5 @@
 *.png binary
 # recorded sound, not code: left out of the language statistics
 assets/voices/*.js linguist-generated
+# sign-in helper files made by Google Firebase
+__/** linguist-vendored

@@ -226,7 +226,11 @@
     done = {};
     cur = "";
   }
+  /* tells cloud.js that something changed, so the Google backup can follow */
+  const changed1 = () => GymCloud.later();
   const save = () => {
+    if (GymCloud.frozen) return;
+    changed1();
     try {
       localStorage.setItem(
         KEY,
@@ -274,6 +278,8 @@
   let lastSets = {};
   function saveLog() {
     lastSets = {};
+    if (GymCloud.frozen) return;
+    changed1();
     try {
       localStorage.setItem(LOG, JSON.stringify(log));
     } catch {
@@ -689,6 +695,7 @@
   function setLook(m, t) {
     lookM = m;
     accent = t;
+    changed1();
     m ? (root.dataset.theme = m) : delete root.dataset.theme;
     t === "yellow" ? delete root.dataset.accent : (root.dataset.accent = t);
     try {
@@ -3941,6 +3948,8 @@
     body.m.sort((a, b) => (a.d < b.d ? -1 : 1));
   } catch {}
   function saveBody() {
+    if (GymCloud.frozen) return true;
+    changed1();
     try {
       localStorage.setItem(BODY, JSON.stringify(body));
       return true;
@@ -5058,11 +5067,12 @@
       ins.w = 1;
       keepIns();
     }
+    drawCloud();
     const gone = insDone || asApp(),
       quiet = ins.n > 1 || (ins.n && Date.now() - ins.t < 14 * 864e5);
     $("insSet").hidden = gone;
     /* iPhones and in-app pages keep data apart from the installed app, so they are asked before there is much to lose */
-    $("ins").hidden = gone || quiet || !!run || choosing() || $("tour").open || !seenIt() || !(ios || inside || (insAsk && ins.w));
+    $("ins").hidden = gone || quiet || !!run || choosing() || !$("keep").hidden || $("tour").open || !seenIt() || !(ios || inside || (insAsk && ins.w));
   }
   const IC = {
       share: '<path d="M12 15V3M8 6.5L12 3l4 3.5M8 10H5.5v11h13V10H16" />',
@@ -5139,6 +5149,77 @@
   };
   if (ios || android) document.querySelector(".dvc").textContent = device;
   else document.querySelector(".dvc").textContent = "computer";
+
+  /* GOOGLE BACKUP (cloud.js does the work). Asked once after the first finished workout; "Not now" twice = never again */
+  function drawCloud() {
+    const c = GymCloud.st,
+      s = GymCloud.state,
+      web = /^https?:$/.test(location.protocol),
+      quiet = c.n > 1 || (c.n && Date.now() - c.t < 14 * 864e5);
+    $("keep").hidden = !web || !!c.uid || inside || quiet || !!run || $("tour").open || choosing() || !(finished() || log.some((w) => w.d !== day));
+    $("gBox").hidden = !web;
+    $("gOut").hidden = !!c.uid;
+    $("gIn").hidden = !c.uid;
+    $("firstG").hidden = !web || inside || !!c.uid;
+    $("priv").textContent = c.uid ? "Your data is on this device and in your Google backup. Other people using Gymrep cannot see it." : "Everything you enter is saved on this device only.";
+    if (!c.uid) return;
+    $("gMail").textContent = c.mail || "Google account";
+    const at = c.at && new Date(c.at),
+      when = at && (dayKey(at) === dayKey() ? "today, " : dateText(c.at, { day: "numeric", month: "short" }) + ", ") + at.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false });
+    $("gSay").textContent = { work: "Backing up…", ok: "Backed up " + when, offline: "Waiting for internet", later: "Not backed up yet. It will try again.", no: "The backup did not work. It will try again.", sign: "Please sign in again to go on." }[s];
+    $("gSay").classList.toggle("bad", /later|no|sign/.test(s) && s !== "work");
+    $("gNow").textContent = s === "sign" ? "Sign in" : "Back up now";
+    $("gNow").disabled = s === "work";
+  }
+  const gSign = () => {
+    if (run) return tell1("Finish or stop the set or rest first.");
+    if (inside) return insGuide();
+    GymCloud.signIn(ios && asApp());
+  };
+  for (const b of document.querySelectorAll(".gbtn")) b.onclick = gSign;
+  $("firstG").onclick = gSign;
+  $("keepNo").onclick = () => {
+    GymCloud.keep({ n: (GymCloud.st.n || 0) + 1, t: Date.now() });
+    drawIns();
+    $("start").focus({ preventScroll: true });
+  };
+  $("gNow").onclick = () => (GymCloud.state === "sign" ? gSign() : GymCloud.sync(true));
+  $("gBye").onclick = () => GymCloud.signOut();
+  $("gDel").onclick = () => confirm("Delete your Google backup? Your plan and history stay on this device.") && GymCloud.wipe();
+  const planSay = (p) => {
+    const n = Math.min(7, Math.max(1, +p.nd || 3)),
+      l = Object.entries(p.own || {}).filter(([, e]) => !e.gone).length;
+    return `${count1(n, "training day")}${l ? `, ${count1(l, "exercise")} changed or added` : p.st ? `, the ${{ short: "Short", full: "Full", own: "empty" }[p.st]} plan` : ""}`;
+  };
+  GymCloud.start({
+    busy: () => !!run,
+    say: tell1,
+    changed: () => ready && drawIns(),
+    connecting: (on) => {
+      for (const b of document.querySelectorAll(".gbtn")) {
+        b.disabled = on;
+        b.lastElementChild.textContent = on ? "Connecting…" : "Continue with Google";
+      }
+      $("firstG").disabled = on;
+    },
+    other: async (mail) => confirm(`This device was backed up to another Google account. Add its workouts to ${mail} too?`),
+    /* two different plans: the person decides. true = the one from the backup */
+    askPlan: (mine, there, at) =>
+      new Promise((ok) => {
+        $("cpMine").textContent = planSay(mine);
+        $("cpSaved").textContent = `${planSay(there)}. Saved ${dateText(at, { day: "numeric", month: "short", year: "numeric" })}`;
+        for (const [id, v] of [["cpA", false], ["cpB", true]])
+          $(id).onclick = () => {
+            $("cp").close();
+            ok(v);
+          };
+        $("cp").oncancel = (v) => v.preventDefault();
+        /* a browser may close it anyway: this phone's plan stays */
+        $("cp").onclose = () => ok(false);
+        $("cp").showModal();
+      }),
+    reload: () => location.reload(),
+  });
 
   /* The tour: 4 short steps on the real Today page. Shown once, and again from Settings. */
   const isNew = () => !run && !all().some((x) => done[x.id]),
@@ -5264,6 +5345,8 @@
     route();
     ready = true;
     drawIns();
+    const came = GymCloud.back();
+    if (came !== null) tell1(+came ? `Welcome back! ${count1(+came, "workout")} and your plan are here.` : "Welcome back! Your plan is here.");
     /* the loading screen is written in index.html */
     bootEnd(firstTour);
   };

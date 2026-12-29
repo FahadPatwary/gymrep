@@ -1,0 +1,25 @@
+rules_version = '2';
+// Each person can read and change only their own backup. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      function me() { return request.auth != null && request.auth.uid == uid; }
+      function text(k, max) { return request.resource.data[k] is string && request.resource.data[k].size() <= max; }
+
+      allow get, delete: if me();
+      allow create, update: if me()
+        && request.resource.data.keys().hasOnly(['v', 'rev', 'at', 'plan', 'body', 'look'])
+        && request.resource.data.keys().hasAll(['v', 'rev', 'at', 'plan', 'body', 'look'])
+        && request.resource.data.v == 1 && request.resource.data.at is number
+        && text('rev', 40) && text('plan', 400000) && text('body', 400000) && text('look', 1000);
+
+      match /months/{month} {
+        allow read, delete: if me();
+        allow create, update: if me()
+          && month.matches('^20[0-9][0-9]-[01][0-9]$')
+          && request.resource.data.keys().hasOnly(['d'])
+          && request.resource.data.d is string && request.resource.data.d.size() <= 900000;
+      }
+    }
+  }
+}

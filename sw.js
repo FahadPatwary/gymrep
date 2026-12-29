@@ -1,6 +1,6 @@
 /* Keeps the whole app on the device so it opens with no internet.
    IMPORTANT: change VERSION every time you change any file, or phones keep the old one. */
-const VERSION = '38';
+const VERSION = '39';
 const PREFIX = 'rep-coach-files-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -8,6 +8,7 @@ const FILES = [
   'src/app.css',
   'src/app.js',
   'src/art.js',
+  'src/cloud.js',
   'src/library.js',
   'src/moves.js',
   'manifest.webmanifest',
@@ -64,6 +65,7 @@ self.addEventListener('message', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/__/')) return; /* Google sign-in always needs the internet */
   const root = new URL('./', location).pathname;
   const isApp = e.request.mode === 'navigate' && (url.pathname === root || url.pathname === root + 'index.html');
   e.respondWith(
