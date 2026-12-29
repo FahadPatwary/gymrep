@@ -5168,6 +5168,10 @@
       quiet = c.n > 1 || (c.n && Date.now() - c.t < 14 * 864e5);
     $("keep").hidden = !web || !!c.uid || inside || quiet || !!run || $("tour").open || choosing() || !(finished() || log.some((w) => w.d !== day));
     $("gBox").hidden = !web;
+    /* signed in: the person's own name is the heading of Profile */
+    const name = (c.uid && c.name) || "";
+    $("pTop").hidden = !name;
+    $("pName").textContent = name || "Profile";
     $("gOut").hidden = !!c.uid;
     $("gIn").hidden = !c.uid;
     $("firstG").hidden = !web || inside || !!c.uid;

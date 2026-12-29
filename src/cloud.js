@@ -72,7 +72,7 @@ const GymCloud = (() => {
     untouched = (p, log) => !log.length && !Object.keys(p.own || {}).length;
 
   /* ---------- what we remember ----------
-     uid, mail       the account that is signed in
+     uid, mail, name the account that is signed in
      was, wasG, wasMail  the last account on this device, also after signing out or deleting the backup
      rev, at, h      the cloud copy we know: its word, its time, and a hash of each part
      pl, pw, b       the plan, the weights and the measurements as they were in that copy
@@ -145,7 +145,8 @@ const GymCloud = (() => {
         out = Object.keys(h).filter((k) => k !== "head" && !(k in m));
       return { m, put, out, any: put.length + out.length > 0 || h.head !== headHash(x) };
     },
-    show = () => ui.changed?.();
+    show = () => ui.changed?.(),
+    nameOf = (user) => (user.displayName || user.providerData?.find((p) => p.displayName)?.displayName || "").trim();
 
   /* Google's code is loaded only when it is needed */
   async function load() {
@@ -210,7 +211,7 @@ const GymCloud = (() => {
       some = x.log.length || Object.keys(parse(x.plan, {}).own || {}).length || parse(x.body, {}).m?.length,
       /* after "Delete my backup" the same person gets a new uid. Google's own number stays the same */
       me = st.was === user.uid || (st.wasG && g ? st.wasG === g : !!mail && st.wasMail === mail),
-      who = { uid: user.uid, mail, wait: 0, was: user.uid, wasG: g, wasMail: mail, gone: 0, ...(st.was && !me ? { bo: 0, bq: 0, bh: 1 } : {}) };
+      who = { uid: user.uid, mail, name: nameOf(user), wait: 0, was: user.uid, wasG: g, wasMail: mail, gone: 0, ...(st.was && !me ? { bo: 0, bq: 0, bh: 1 } : {}) };
     if (st.was && !me && some) {
       const how = await ui.other({ mail: mail || "the new account", was: st.wasMail || "another Google account", lost: unsaved(true), saved: !!st.rev });
       if (how === "without") return swap(user, who);
@@ -218,7 +219,7 @@ const GymCloud = (() => {
     }
     /* the backup was deleted on another device: it comes back only if the person says so */
     if (me && st.rev && !(await lib.f.getDoc(place(user.uid).head)).exists()) {
-      if (!(await ui.askNew(mail))) return void (await lib.u.signOut(lib.auth), keep({ uid: "", mail: "" }));
+      if (!(await ui.askNew(mail))) return void (await lib.u.signOut(lib.auth), keep({ uid: "", mail: "", name: "" }));
       keep(forget());
     }
     keep({ ...(st.was === user.uid ? {} : forget()), ...who, kill: 0 });
@@ -325,7 +326,7 @@ const GymCloud = (() => {
   }
   /* the backup was deleted on another device. It must not come back by itself */
   async function gone() {
-    keep({ ...forget(), uid: "", mail: "", gone: 1, n: Math.max(st.n || 0, 1), t: Date.now() });
+    keep({ ...forget(), uid: "", mail: "", name: "", gone: 1, n: Math.max(st.n || 0, 1), t: Date.now() });
     await lib.u.signOut(lib.auth).catch(() => {});
     ui.say("Your Google backup was deleted on another device. Everything is still on this one.");
   }
@@ -449,7 +450,7 @@ const GymCloud = (() => {
       /* the emptied phone must never look like "everything was deleted" */
       keep({ ...forget(), dl: {}, dp: {} });
     }
-    keep({ uid: "", mail: "", kill: 0, bye: 1 });
+    keep({ uid: "", mail: "", name: "", kill: 0, bye: 1 });
     err = "";
     show();
     if (lib) await lib.u.signOut(lib.auth).then(() => keep({ bye: 0 }), () => {});
@@ -522,7 +523,7 @@ const GymCloud = (() => {
     }
     await lib.u.signOut(lib.auth).catch(() => {});
     /* was stays: another account must ask before it gets this device's data */
-    keep({ uid: "", mail: "", kill: 0, n: Math.max(st.n || 0, 1), t: Date.now() });
+    keep({ uid: "", mail: "", name: "", kill: 0, n: Math.max(st.n || 0, 1), t: Date.now() });
     show();
     ui.say("Your Google backup and account entry are deleted. Everything is still on this device.");
   }
@@ -581,7 +582,18 @@ const GymCloud = (() => {
           .then((r) => r && (del ? erase(r.user) : begin(r.user)))
           .catch((e) => ui.say(del ? wrong(e) : why(e)))
           .finally(() => (ui.connecting(false), show()));
-      } else later(3000);
+      } else {
+        later(3000);
+        /* signed in before version 42, which did not remember the name: ask Google's code once */
+        if (st.uid && st.name === undefined && navigator.onLine)
+          load()
+            .then(() => {
+              const user = lib.auth.currentUser;
+              if (user && user.uid === st.uid) keep({ name: nameOf(user) });
+              show();
+            })
+            .catch(() => {});
+      }
     },
   });
 })();
