@@ -113,8 +113,44 @@ summary.g::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4p
 .full .count, .full .pick b { color: var(--soft); }
 
 /* plan */
+#toLib { display: flex; align-items: center; gap: 8px; height: 44px; min-height: 0; padding: 0 14px 0 11px; }
+@media (max-width: 359px) { #toLib { padding: 0 12px; } #toLib svg { display: none; } #planList h1 { font-size: 34px; } }
+#toLib[hidden] { display: none; }
+#more { width: 46px; padding: 0 10px; }
+:is(#toLib, #more, #rename, #add, .gadd) svg { flex: none; display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#more svg { stroke-width: 4; }
+#pcard { margin: 12px 0; padding: 16px; }
+#pcard > small { display: block; margin-bottom: 2px; color: var(--y); font-size: 15px; font-weight: 600; }
+#pcard > small:empty, #pnums:empty { display: none; }
 #dayhead { display: flex; align-items: center; gap: 4px; }
-#dayhead h2 { font-size: 27px; overflow-wrap: anywhere; }
+#dayhead h2 { font-size: 32px; overflow-wrap: anywhere; }
+#rename { flex: none; width: 44px; padding: 0 10px; color: #d0d0d5; }
+#rename.off { visibility: hidden; }
+#pnums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 420px; margin-top: 8px; }
+#pnums b { display: block; font: 700 28px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; font-variant-numeric: tabular-nums; }
+#pnums span { color: #d0d0d5; font-size: 15px; }
+#add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 14px; font-size: 18px; }
+#add[hidden] { display: none; }
+#psum { display: flex; align-items: center; min-height: 50px; margin: 14px 0 0; color: #d0d0d5; }
+#psum[hidden] { display: none; }
+#psum:not([hidden]) + #add:not([hidden]) { margin-top: 0; }
+#phint { padding: 0 4px; font-size: 15px; }
+#plist .g { min-height: 60px; padding: 4px 8px 4px 14px; }
+#plist .g h3 { min-width: 0; }
+#plist h3 b { display: block; font: inherit; }
+#plist h3 small { display: block; margin-top: 2px; color: var(--soft); font: 400 15px/1.25 Barlow, system-ui, sans-serif; }
+.gf { position: relative; width: 100%; min-height: 52px; padding: 0 0 0 24px; font: inherit; text-align: start; }
+.gf::before { content: ""; position: absolute; left: 3px; top: 50%; width: 8px; height: 8px; margin-top: -7px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.gf[aria-expanded="false"]::before { margin-top: -5px; transform: rotate(-45deg); }
+.gadd { flex: none; width: 44px; padding: 0 10px; border-radius: 50%; }
+[data-sel] .gadd { display: none; }
+[data-sel] .all:has(.pics) { background: var(--cur); }
+#moreWrap { display: flex; }
+@media (max-height: 400px) { #moreWrap #menu button { min-height: 44px; } }
+.pics { display: flex; align-items: center; gap: 6px; padding: 0 14px 14px; cursor: pointer; }
+.pics .pic { flex: 0 1 46px; width: auto; min-width: 0; height: auto; aspect-ratio: 1; }
+.pics > span:last-child:not(.pic) { flex: none; color: var(--soft); font-size: 15px; font-weight: 600; }
+#plist .bv { white-space: nowrap; font-size: 22px; font-style: normal; }
 .chev::after { content: ""; flex: none; width: 9px; height: 9px; margin: 0 6px 0 auto; border: solid var(--soft); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 .head { position: relative; }
 .head .row { margin-left: auto; }
@@ -123,6 +159,7 @@ summary.g::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4p
 #menu button:disabled { opacity: 0.4; cursor: default; }
 #menu button:hover:not(:disabled) { background: var(--fill); filter: none; }
 #menu svg, .bin svg { flex: none; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#plist > li:not(.grp) button { width: 100%; min-height: 50px; }
 #plist .grp li { position: relative; overflow: hidden; }
 #plist .pick { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .bin { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; justify-content: center; padding: 0; overflow: hidden; border-radius: 0; background: #c8102e; color: #fff; }
@@ -964,11 +1001,6 @@ dialog .row { margin-top: 16px; }
 #ckP { margin-top: 12px; }
 
 /* PLAN LIBRARY */
-#toLib { margin-top: 12px; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-bottom: 12px; padding: 8px 14px 8px 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); text-align: start; }
-#toLib[hidden] { display: none; }
-#toLib::after { content: ""; flex: none; width: 9px; height: 9px; margin-left: auto; border: solid var(--soft); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-#toLib b { display: block; font-size: 17px; font-weight: 600; }
-#toLib small { color: var(--soft); font-size: 15px; font-weight: 400; }
 #lib .ptop { margin-bottom: 0; }
 #lKinds { margin: 4px -16px 14px; }
 #lib .grp { margin-bottom: 12px; }

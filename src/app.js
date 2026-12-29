@@ -1622,12 +1622,13 @@
       ? `${e.sets > 1 ? e.sets + " sets of " : ""}${e.hold < 60 ? e.hold + " seconds" : +(e.hold / 60).toFixed(1) + (e.hold === 60 ? " minute" : " minutes")}`
       : `${e.sets} ${e.sets === 1 ? "set" : "sets"} of ${e.reps} reps` +
         (hasHold(e) ? `, ${e.hold}s hold` : "");
-  const left = (l) =>
+  /* minutes for the sets that are left, or (whole) for all of them */
+  const left = (l, whole) =>
     Math.round(
       l.reduce(
         (a, e) =>
           a +
-          Math.max(0, e.sets - (done[e.id] || 0)) *
+          Math.max(0, e.sets - (whole ? 0 : done[e.id] || 0)) *
             (5 +
               e.rest +
               e.reps * order(e).reduce((x, k) => x + secs(e, k), 0)),
@@ -2078,6 +2079,10 @@
      Three ways to use the list: tap to edit, "Change order" (moving), and "Select" (sel = the chosen exercise ids).
      Press and hold a row to start selecting. Swipe a row to see its delete button. */
   const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>';
+  /* groups fold. A long warm-up starts folded on a phone, so the main exercises are the first thing to see */
+  const pfolds = {},
+    isOpen = (g, x, n) => pfolds[g] ?? (wide.matches || g !== "Warm-up" || x.length < 4 || n < 2 || x.some((e) => e.id === sub));
+  let addTo = ""; /* the muscle group whose + was tapped */
   function planPage() {
     const l = planOf(pd),
       gs = groups(l),
@@ -2086,26 +2091,34 @@
     openRow = null;
     $("pdays").innerHTML = dayTabs(pd);
     $("pname").textContent = dayName(pd);
-    $("moreWrap").hidden = $("add").hidden = moving || !!sel;
-    $("moved").hidden = !moving;
-    $("allSel").hidden = !sel;
-    $("rename").hidden = $("toLib").hidden = moving || !!sel;
-    $("libS").textContent = libPlan(planId) ? `You use: ${libPlan(planId).name}` : `${GymPlans.list.length} ready plans for home and gym`;
     $("mSel").disabled = $("mOrder").disabled = !l.length;
     $("mPdf").disabled = $("mCopy").disabled = !every().length;
-    $("plist").innerHTML = gs
-      .map(
-        ([g, x], gi) =>
-          `<li class="grp"><div class="g"><h3>${g}</h3>${moving ? arrows("data-mg", g, g, gi, gs.length) : `<button class="gsel quiet" data-sg="${g}"></button>`}</div><ul>` +
-          x
-            .map((e, i) => {
-              const words = `<i class="tick" aria-hidden="true"></i>${tile(e)}<span><b>${esc(e.name)}</b>${esc(full(e))}${e.d === "0" ? ", every workout" : ""}</span>`;
-              return `<li class="${e.id === sub ? "on" : ""}">${moving ? `<div class="pick">${words}</div>${arrows("data-mv", e.id, e.name, i, x.length)}` : `<button class="bin" data-bin="${esc(e.id)}" aria-label="Delete ${esc(e.name)}" hidden>${BIN}</button><button class="pick chev" data-e="${esc(e.id)}">${words}</button>`}</li>`;
-            })
-            .join("") +
-          "</ul></li>",
-      )
-      .join("");
+    $("libS").textContent = libPlan(planId) ? "From the library: " + libPlan(planId).name : "";
+    $("pnums").innerHTML = l.length
+      ? [[l.length, l.length === 1 ? "exercise" : "exercises"], [l.reduce((a, e) => a + e.sets, 0), "sets"], [Math.max(1, left(l, true)), "minutes"]].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("")
+      : "";
+    $("plist").innerHTML = !l.length
+      ? '<li><button class="line" data-lib>Choose a ready plan</button></li>'
+      : gs
+          .map(([g, x], gi) => {
+            const always = nd > 1 && x.every((e) => e.d === "0"),
+              open = moving || isOpen(g, x, gs.length),
+              rows = x.map((e, i) => {
+                const words = `<i class="tick" aria-hidden="true"></i>${tile(e)}<span><b>${esc(e.name)}</b>${esc([kgOf(e), e.rest ? "rest " + span(e.rest) : "no rest", nd > 1 && e.d === "0" && !always && "every workout"].filter(Boolean).join(", ").replace(/^[rn]/, (c) => c.toUpperCase()))}</span><i class="bv">${timed(e) && e.sets === 1 ? "" : e.sets + " × "}${work(e)}</i>`;
+                return `<li class="${e.id === sub ? "on" : ""}">${moving ? `<div class="pick">${words}</div>${arrows("data-mv", e.id, e.name, i, x.length)}` : `<button class="bin" data-bin="${esc(e.id)}" aria-label="Delete ${esc(e.name)}" hidden>${BIN}</button><button class="pick chev" data-e="${esc(e.id)}" aria-label="${esc(`${e.name}: ${full(e)}${nd > 1 && e.d === "0" ? ", every workout" : ""}; ${e.rest ? "rest " + span(e.rest) : "no rest"}`)}">${words}</button>`}</li>`;
+              }),
+              top = `<b>${g}</b><small>${count1(x.length, "exercise")}${always ? ", every workout" : ""}</small>`;
+            return (
+              `<li class="grp"><div class="g"><h3>${moving ? top : `<button class="gf" data-gf="${g}" aria-expanded="${open}">${top}</button>`}</h3>` +
+              (moving
+                ? arrows("data-mg", g, g, gi, gs.length)
+                : `<button class="gsel quiet" data-sg="${g}"></button><button class="gadd" data-ag="${g}" aria-label="Add to ${g}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>`) +
+              "</div>" +
+              (open ? `<ul>${rows.join("")}</ul>` : `<div class="pics" data-gf="${g}" aria-hidden="true">${x.slice(0, x.length > 6 ? 5 : 6).map(tile).join("")}${x.length > 6 ? `<span>+${x.length - 5}</span>` : ""}</div>`) +
+              "</li>"
+            );
+          })
+          .join("");
     marks();
   }
   /* shows what is selected without building the list again, so a finger that is still down keeps its row */
@@ -2113,13 +2126,7 @@
     const l = planOf(pd);
     if (sel) for (const id of sel) if (!l.some((e) => e.id === id)) sel.delete(id);
     const n = sel ? sel.size : 0;
-    $("psum").textContent = moving
-      ? "Use the arrows to change the order, then tap Done."
-      : sel
-        ? "Tap exercises to select them."
-        : !l.length
-          ? "No exercises in this workout yet. Tap Add exercises."
-          : `${count1(l.length, "exercise")}. Tap one to change it. ${matchMedia("(pointer: coarse)").matches ? "Press and hold to select several, or swipe one to delete it." : "Use More to select several."}`;
+    planChrome(l);
     sel ? (document.body.dataset.sel = "") : delete document.body.dataset.sel;
     $("selbar").hidden = !sel;
     $("selN").textContent = n ? n + " selected" : "None selected";
@@ -2134,6 +2141,7 @@
       const g = l.filter((e) => e.g === b.dataset.sg);
       b.textContent = sel && g.every((e) => sel.has(e.id)) ? "Clear" : "Select all";
       b.setAttribute("aria-label", b.textContent + " " + b.dataset.sg);
+      b.closest(".grp").classList.toggle("all", b.textContent === "Clear");
     }
   }
   /* selecting adds one step to the browser history, so the phone's Back button leaves it */
@@ -2144,17 +2152,24 @@
     try {
       history.pushState({ sel: 1 }, "");
     } catch {}
-    planChrome();
+    marks();
   }
   function endSel() {
     sel = null;
-    planChrome();
+    marks();
   }
   /* everything around the list */
-  function planChrome() {
-    $("moreWrap").hidden = $("add").hidden = $("rename").hidden = $("toLib").hidden = !!sel;
+  function planChrome(l) {
+    const busy = moving || !!sel;
+    $("moreWrap").hidden = $("toLib").hidden = $("add").hidden = busy;
+    $("moved").hidden = !moving;
     $("allSel").hidden = !sel;
-    marks();
+    /* the card keeps its size: a row under a finger must not move */
+    $("rename").classList.toggle("off", busy);
+    $("psum").hidden = !busy && l.length > 0;
+    $("psum").textContent = moving ? "Use the arrows to change the order, then tap Done." : sel ? "Tap exercises to select them." : "No exercises in this workout yet.";
+    $("phint").hidden = busy || !l.length;
+    $("phint").textContent = "Tap an exercise to change it. " + (matchMedia("(pointer: coarse)").matches ? "Press and hold to select several. Swipe to delete." : "Use the ••• menu to select several.");
   }
   function leaveSel() {
     endSel();
@@ -2326,6 +2341,19 @@
       swallow = false;
       return;
     }
+    const fold = v.target.closest("[data-gf]")?.dataset.gf,
+      plus = v.target.closest("[data-ag]")?.dataset.ag;
+    if (fold) {
+      const x = groups(planOf(pd));
+      pfolds[fold] = !isOpen(fold, x.find((y) => y[0] === fold)[1], x.length);
+      planPage();
+      return $("plist").querySelector(`button[data-gf="${fold}"]`).focus({ preventScroll: true });
+    }
+    if (plus) {
+      addTo = plus;
+      return go("plan/add");
+    }
+    if (v.target.closest("[data-lib]")) return go("plan/lib");
     if (sel) {
       if (e) return flip([e.dataset.e]);
       const g = v.target.closest(".g")?.querySelector("[data-sg]")?.dataset.sg;
@@ -2992,7 +3020,9 @@
   function openAdd() {
     chosen = new Map();
     aDays = String(pd);
-    aGroup = aGoal = $("aq").value = "";
+    aGoal = $("aq").value = "";
+    aGroup = addTo;
+    addTo = "";
     if (kept) {
       chosen = kept.m;
       aDays = kept.d;
@@ -3003,6 +3033,7 @@
     pasted = "";
     drawAdd();
     $("planEdit").scrollTop = $("aGroups").scrollLeft = 0;
+    if (aGroup) $("aGroups").scrollLeft = $("aGroups").querySelector("[aria-pressed=true]").offsetLeft - 60;
     if (mouse()) setTimeout(() => sub === "add" && $("aq").focus({ preventScroll: true }));
   }
   function drawAdd() {

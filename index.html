@@ -333,8 +333,9 @@
             <div class="head">
               <h1 tabindex="-1">My plan</h1>
               <div class="row">
+                <button id="toLib" class="line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15" /></svg>Library</button>
                 <div id="moreWrap">
-                  <button id="more" class="line" aria-expanded="false" aria-controls="menu">More</button>
+                  <button id="more" class="line" aria-label="More" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg></button>
                   <div id="menu" hidden>
                     <button id="mSel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7" /></svg>Select exercises</button>
                     <button id="mOrder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" /></svg>Change order</button>
@@ -343,19 +344,23 @@
                     <button id="mCopy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM15 9V4H4v11h5" /></svg>Copy as text</button>
                   </div>
                 </div>
-                <button id="add" class="solid">Add exercises</button>
                 <button id="moved" class="solid" hidden>Done</button>
                 <button id="allSel" class="line" hidden></button>
               </div>
             </div>
-            <button id="toLib"><i class="sic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15" /></svg></i><span><b>Plan library</b><small id="libS"></small></span></button>
             <div id="pdays" class="tabs" role="group" aria-label="Choose a workout to edit"></div>
-            <div id="dayhead">
-              <h2 id="pname"></h2>
-              <button id="rename" class="quiet">Rename</button>
+            <div id="pcard" class="hero">
+              <small id="libS"></small>
+              <div id="dayhead">
+                <h2 id="pname"></h2>
+                <button id="rename" aria-label="Rename this workout"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5l3.5 3.5" /></svg></button>
+              </div>
+              <div id="pnums"></div>
+              <p id="psum"></p>
+              <button id="add" class="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Add exercises</button>
             </div>
-            <p id="psum" class="soft" style="margin-bottom: 12px"></p>
             <ul id="plist" class="list cols"></ul>
+            <p id="phint" class="soft"></p>
           </div>
           <div id="planEdit" class="stick detail">
             <button id="back" class="back">‹ My plan</button>
