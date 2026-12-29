@@ -719,13 +719,21 @@ dialog .row { margin-top: 16px; }
 /* things for one time, as short rows in one card: sign in again, install */
 #once { margin: 12px 0 20px; }
 #once:not(:has(> :not([hidden]))) { display: none; }
-:is(#firstG, #ins) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; border-radius: 0; text-align: start; }
-#firstG:not([hidden]) + #ins { border-top: 1px solid var(--line); }
-#firstG > span, #ins > div { flex: 1; min-width: 0; color: var(--soft); font-size: 15px; font-weight: 400; line-height: 1.3; }
-:is(#firstG, #ins) b { display: block; color: var(--ink); font-size: 17px; font-weight: 600; }
-#firstG em, #insGo { flex: none; display: grid; place-items: center; min-width: 80px; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; font-style: normal; font-weight: 600; }
-#insNo { flex: none; display: grid; place-items: center; width: 44px; margin: 0 -10px 0 -8px; padding: 0; color: var(--soft); }
-#insNo svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.slip { position: relative; overflow: hidden; }
+.slip:not([hidden]) + .slip { border-top: 1px solid var(--line); }
+.slip .in { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; background: var(--card); transition: transform 0.18s ease-out; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.slip.drag .in { transition: none; }
+.slip .in > div { flex: 1; min-width: 0; color: var(--soft); font-size: 15px; line-height: 1.3; }
+.slip b { display: block; color: var(--ink); font-size: 17px; font-weight: 600; }
+.slip .line { flex: none; min-width: 80px; padding: 0 12px; }
+.slip .rm { position: absolute; inset: 0 0 0 auto; width: 96px; padding: 0; border-radius: 0; background: #c8102e; color: #fff; opacity: 0; transition: opacity 0.18s; }
+.slip:is(.out, .peek) .rm { opacity: 1; }
+.slip .rm:focus-visible { outline-offset: -4px; }
+.slip .rx { display: none; flex: none; place-items: center; width: 44px; margin: 0 -10px 0 -8px; padding: 0; color: var(--soft); }
+.slip .rx svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (hover: hover) and (pointer: fine) { .slip .rx { display: grid; } }
+.slip.peek .in { animation: peek 1.1s 0.5s ease-in-out; }
+@keyframes peek { 35%, 60% { transform: translateX(-72px); } }
 /* Google backup */
 #keep { margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
 #keep h2 { font-size: 22px; line-height: 1.1; }
@@ -1051,10 +1059,7 @@ dialog .row { margin-top: 16px; }
 #card .nbs b { display: inline; color: #fff; font: inherit; font-weight: 600; }
 #card .nbs em { flex: none; padding: 2px 8px; border-radius: 6px; background: var(--y); color: #18181a; font-size: 14px; font-style: normal; font-weight: 600; }
 #card .more { margin-top: 6px; font-size: 15px; }
-/* a new person: the tour, and the plan that is ready */
-#hi { margin: 8px 0 14px; }
-#hiT { display: inline-flex; align-items: center; gap: 8px; }
-#hiT svg { width: 18px; height: 18px; fill: currentColor; }
+/* a new person: the plan that is ready */
 #hero .ht { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 #hero .ht > div { min-width: 0; }
 #myP { margin: 0 0 2px; color: #d0d0d5; font-size: 15px; line-height: 1.3; }

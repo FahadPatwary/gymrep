@@ -203,9 +203,6 @@
                 </div>
               </div>
             </div>
-            <div id="hi" hidden>
-              <button id="hiT" class="line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5l10 6.5-10 6.5z" /></svg>Show me how it works</button>
-            </div>
             <div id="tdays" class="tabs" role="group" aria-label="Choose today's workout"></div>
             <div id="hero">
               <div class="ht"><div><p id="myP" hidden>Plan: <b id="myPn"></b></p><h2 id="dayname"></h2></div><button id="myPc" hidden>Change plan</button></div>
@@ -215,8 +212,14 @@
               <button id="start"></button>
             </div>
             <div id="once" class="box">
-              <button id="firstG" hidden><i class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10a4.2 4.2 0 0 1-.5 8.5M12 12v8M9 17l3 3 3-3" /></svg></i><span><b>Used Gymrep before?</b>Get your workouts back</span><em>Sign in</em></button>
-              <div id="ins" role="group" aria-labelledby="insT" hidden><img src="assets/icons/icon-192.png" alt="" width="40" height="40" /><div><b id="insT">Install Gymrep</b><span>Works offline</span></div><button id="insGo" class="line">Install</button><button id="insNo" aria-label="Not now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+              <div id="used" class="slip" role="group" aria-labelledby="usedT" hidden>
+                <button class="rm" aria-label="Remove: Used Gymrep before?">Remove</button>
+                <div class="in"><i class="sic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 18.5a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 10a4.2 4.2 0 0 1-.5 8.5M12 12v8M9 17l3 3 3-3" /></svg></i><div><b id="usedT">Used Gymrep before?</b>Get your workouts back</div><button id="firstG" class="line">Sign in</button><button class="rx" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+              </div>
+              <div id="ins" class="slip" role="group" aria-labelledby="insT" hidden>
+                <button class="rm" aria-label="Remove: Install Gymrep">Remove</button>
+                <div class="in"><img src="assets/icons/icon-192.png" alt="" width="40" height="40" draggable="false" /><div><b id="insT">Install Gymrep</b>Works offline</div><button id="insGo" class="line">Install</button><button class="rx" tabindex="-1" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+              </div>
             </div>
             <div id="keep" role="group" aria-labelledby="keepT" hidden>
               <h2 id="keepT">Keep your history safe?</h2>

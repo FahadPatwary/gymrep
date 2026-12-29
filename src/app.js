@@ -2100,7 +2100,7 @@
     $("ckT").focus();
   }
   $("ckX").onclick = () => $("ck").close();
-  /* The first visit: Today opens with the short plan ready. A button offers the tour, until it was seen or the first set is done.
+  /* The first visit: Today opens with the short plan ready, and the tour shows the page.
      "Change plan" stays until the first finished workout, or until the person changes the plan. People from before version 38 have no "st" */
   const noSets = () => !run && !log.length && !Object.keys(done).length,
     isFirst = () => !!st && noSets(),
@@ -2110,7 +2110,6 @@
   function drawNew() {
     const lib = untouched() && libPlan(planId),
       ready1 = !Object.keys(own).length;
-    $("hi").hidden = !isFirst() || !!seenIt();
     $("myP").hidden = $("myPc").hidden = !st || !!run || !(ready1 || lib) || finished() || log.some((w) => w.d !== day);
     $("myPn").textContent = lib ? lib.name : { short: "Short", full: "Full", own: "Empty" }[st] || "";
   }
@@ -5594,7 +5593,7 @@
   }).observe($("note"), { childList: true });
 
   /* INSTALL. Android and desktop Chrome or Edge hand us their own install window ("beforeinstallprompt").
-     iPhones have none, so they get a short guide. "rep-coach-install" = { n: times "Not now", t: when, w: trained once } */
+     iPhones have none, so they get a short guide. "rep-coach-install" = { n: times "Not now", t: when, w: trained once, g: the sign-in row was removed, p: the slide was shown once } */
   const INS = "rep-coach-install",
     UA = navigator.userAgent,
     ios = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1),
@@ -5633,7 +5632,8 @@
       quiet = ins.n > 1 || (ins.n && Date.now() - ins.t < 14 * 864e5);
     $("insSet").hidden = gone;
     /* iPhones and in-app pages keep data apart from the installed app, so they are asked before there is much to lose */
-    $("ins").hidden = gone || quiet || !!run || (isFirst() && !seenIt()) || !$("keep").hidden || $("tour").open || !(ios || inside || (insAsk && ins.w));
+    $("ins").hidden = gone || quiet || !!run || (isFirst() && !seenIt()) || !$("keep").hidden || $("tour").open || !(ios || inside || (insAsk && ins.w) || (st && !log.some((w) => w.d !== day)));
+    peek();
   }
   const IC = {
       share: '<path d="M12 15V3M8 6.5L12 3l4 3.5M8 10H5.5v11h13V10H16" />',
@@ -5689,10 +5689,93 @@
     fromCard = !insAsk;
     install();
   };
-  $("insNo").onclick = () => {
-    notNow();
-    $("start").focus({ preventScroll: true });
-  };
+  /* The rows under the workout card: slide one to the left to remove it, or stop halfway and tap Remove. With a mouse there is also an X.
+     Removed = it does not come back. Both stay in Settings */
+  for (const el of document.querySelectorAll(".slip")) {
+    const row = el.querySelector(".in"),
+      OPEN = 96;
+    let x0 = 0,
+      y0 = 0,
+      from = 0,
+      at = 0,
+      on = false,
+      moved = false;
+    const put = (x) => {
+        at = x;
+        row.style.transform = x ? `translateX(${x}px)` : "";
+        el.classList.toggle("out", !!x);
+      },
+      drop1 = () => {
+        const was = { ...ins };
+        put(-el.offsetWidth);
+        setTimeout(() => {
+          if (el.id === "used") ins.g = 1;
+          else [ins.n, ins.t] = [2, Date.now()];
+          keepIns();
+          drawIns();
+          put(0);
+          $("start").focus({ preventScroll: true });
+          offerUndo("Removed. You can still find it in Settings.", () => {
+            if (el.id === "used") ins.g = was.g;
+            else [ins.n, ins.t] = [was.n, was.t];
+            keepIns();
+            drawIns();
+          });
+        }, 180);
+      };
+    row.onpointerdown = (v) => {
+      if (!v.isPrimary || v.button) return;
+      [x0, y0, from, on, moved] = [v.clientX, v.clientY, at, true, false];
+      el.classList.remove("peek");
+    };
+    row.onpointermove = (v) => {
+      if (!on) return;
+      const dx = v.clientX - x0;
+      if (!moved) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(v.clientY - y0)) return;
+        moved = true;
+        row.setPointerCapture(v.pointerId);
+        el.classList.add("drag");
+      }
+      put(Math.min(0, from + dx));
+    };
+    row.onpointerup = row.onpointercancel = (v) => {
+      if (!on) return;
+      on = false;
+      el.classList.remove("drag");
+      if (!moved) return;
+      setTimeout(() => (moved = false), 60);
+      if (v.type === "pointerup" && at < -el.offsetWidth * 0.5) drop1();
+      else put(at < -OPEN / 2 ? -OPEN : 0);
+    };
+    /* the browser must not make its own swipe of a slide: it would ignore the next tap, for example on Undo */
+    row.addEventListener("touchmove", (v) => moved && v.cancelable && v.preventDefault(), { passive: false });
+    /* the end of a slide is not a tap, and a tap on an open row closes it */
+    row.addEventListener(
+      "click",
+      (v) => {
+        if (!moved && !at) return;
+        v.stopPropagation();
+        v.preventDefault();
+        if (!moved) put(0);
+        moved = false;
+      },
+      true,
+    );
+    el.querySelector(".rm").onclick = el.querySelector(".rx").onclick = drop1;
+    /* with a keyboard or a screen reader */
+    el.querySelector(".rm").onfocus = () => !at && put(-OPEN);
+    el.addEventListener("focusout", (v) => v.target.className === "rm" && at === -OPEN && !on && put(0));
+  }
+  /* once, on a touch screen: the first row moves a little, so people see that it can slide */
+  function peek() {
+    const el = [...document.querySelectorAll(".slip")].find((x) => x.offsetHeight);
+    if (ins.p || !el || $("tour").open || (isFirst() && !seenIt()) || !matchMedia("(pointer: coarse)").matches) return;
+    ins.p = 1;
+    keepIns();
+    el.classList.add("peek");
+    el.onanimationend = () => el.classList.remove("peek");
+  }
   $("insOk").onclick = () => $("insd").close();
   /* after reading the guide the card rests too */
   $("insd").addEventListener("close", () => {
@@ -5730,7 +5813,7 @@
     $("pIn").hidden = !web || inside || !!c.uid;
     $("gOut").hidden = !!c.uid;
     $("gIn").hidden = !c.uid;
-    $("firstG").hidden = !web || inside || !!c.uid || !isFirst();
+    $("used").hidden = !web || inside || !!c.uid || !isFirst() || !!ins.g;
     $("priv").textContent = c.uid ? "Your data is on this device and in your Google backup. Other people using Gymrep cannot see it." : "Everything you enter is saved on this device only.";
     $("gGone").hidden = !c.gone;
     if (!c.uid) return;
@@ -5876,7 +5959,7 @@
     },
   });
 
-  /* The tour: 4 short steps on the real Today page. Offered to someone new, never forced, and again from Settings. */
+  /* The tour: 4 short steps on the real Today page. Shown once by itself on the first visit, and again from Settings. */
   const isNew = () => !run && !all().some((x) => done[x.id]),
     STEPS = [
       { at: () => document.querySelector('nav a[href="#plan"]'), t: () => "Make it yours", p: () => "Change your workouts and exercises here." },
@@ -5895,7 +5978,8 @@
       } catch {}
     };
   let steps = [],
-    stepN = 0;
+    stepN = 0,
+    toured = false;
   function placeTour() {
     if (!$("tour").open) return;
     const r = steps[stepN].at().getBoundingClientRect(),
@@ -5954,6 +6038,7 @@
   }
   function openTour() {
     if ($("tour").open || document.querySelector("dialog[open]")) return;
+    toured = true;
     steps = STEPS.filter((s) => s.at()?.offsetHeight);
     $("tour").classList.remove("move");
     $("ins").hidden = true;
@@ -5961,7 +6046,7 @@
     tourStep(0);
     requestAnimationFrame(() => $("tour").classList.add("move"));
   }
-  $("hiT").onclick = openTour;
+  const firstTour = () => page === "today" && !toured && isFirst() && !seenIt() && openTour();
   $("how").onclick = () => {
     addEventListener("hashchange", openTour, { once: true });
     pos.today = 0;
@@ -5989,6 +6074,7 @@
   addEventListener("resize", showStep);
   addEventListener("scroll", placeTour, { passive: true });
   document.fonts?.ready.then(placeTour);
+  addEventListener("hashchange", firstTour);
 
   const boot = () => {
     if (stAsk) save(); /* so the next visit does not look like someone from before */
@@ -6000,7 +6086,10 @@
     drawIns();
     const came = GymCloud.back();
     /* the loading screen is written in index.html. The message comes when the page can be seen */
-    bootEnd(() => welcome(came));
+    bootEnd(() => {
+      welcome(came);
+      firstTour();
+    });
   };
   const welcome = (came) => {
     if (came === "bye") tell1("Signed out. Your data was removed from this device.");
