@@ -5632,9 +5632,9 @@
     drawCloud();
     const gone = insDone || asApp(),
       quiet = ins.n > 1 || (ins.n && Date.now() - ins.t < 14 * 864e5);
-    $("insSet").hidden = gone;
+    $("insSet").hidden = OLD || gone;
     /* iPhones and in-app pages keep data apart from the installed app, so they are asked before there is much to lose */
-    $("ins").hidden = gone || quiet || !!run || (isFirst() && !seenIt()) || !$("keep").hidden || $("tour").open || !(ios || inside || (insAsk && ins.w) || (st && !log.some((w) => w.d !== day)));
+    $("ins").hidden = OLD || gone || quiet || !!run || (isFirst() && !seenIt()) || !$("keep").hidden || $("tour").open || !(ios || inside || (insAsk && ins.w) || (st && !log.some((w) => w.d !== day)));
     peek();
   }
   const IC = {
@@ -5800,12 +5800,49 @@
     const w = name.split(/\s+/).map((x) => x.match(/\p{L}\p{M}*/u)?.[0]).filter(Boolean);
     return [w[0], w.length > 1 && w.at(-1)].filter(Boolean).join("").toUpperCase();
   };
+  /* THE OLD ADDRESS. A browser keeps data for each address apart, so the Google backup carries it over.
+     Nothing on this device is deleted */
+  const OLD = location.hostname === "gymrep.fahadpatwary.com",
+    NEW = "gymrep.alekkho.com";
+  function drawMoved() {
+    $("moved").hidden = !OLD || !!run;
+    if (!OLD) return;
+    const c = GymCloud.st,
+      s = GymCloud.state,
+      /* a new visitor has nothing to take along */
+      some = s !== "kill" && (!!c.uid || !isFirst() || Object.keys(own).length > 0 || body.m.length > 0),
+      ok = !!c.uid && s === "ok",
+      noBody = !!c.uid && !c.bo && body.m.length > 0;
+    $("movP").textContent = !some
+      ? ""
+      : !c.uid
+        ? "Sign in with Google here first to back up your training, then sign in on the new address."
+        : ok
+          ? `Your training is backed up. Open ${NEW} and sign in with the same Google account.`
+          : s === "work"
+            ? "Backing up…"
+            : `Your last changes are not backed up yet.${s === "offline" ? " There is no internet." : ""} Back up first, then open ${NEW}.`;
+    $("movN").textContent = !some
+      ? ""
+      : !c.uid
+        ? "Songs do not move. Body measurements move only if you switch on their backup."
+        : (noBody ? "Your body measurements are not in the backup. " : "") + "Songs do not move. " + (asApp() ? "Install the new app too, and keep this one until you see your training there." : "Everything here stays too.");
+    $("movN").hidden = !some;
+    $("movG").hidden = !some || !!c.uid;
+    $("movB").hidden = !c.uid || ok || s === "work" || s === "offline";
+    $("movB").textContent = s === "sign" ? "Sign in" : "Back up now";
+    $("movA").hidden = some && !ok;
+    $("movM").hidden = !noBody || !ok;
+  }
+  $("movB").onclick = () => $("gNow").click();
+  $("movM").onclick = () => GymCloud.backUpBody(true);
   function drawCloud() {
     const c = GymCloud.st,
       s = GymCloud.state,
       web = /^https?:$/.test(location.protocol),
       quiet = c.n > 1 || (c.n && Date.now() - c.t < 14 * 864e5);
-    $("keep").hidden = !web || !!c.uid || inside || quiet || !!run || $("tour").open || !(finished() || log.some((w) => w.d !== day));
+    drawMoved();
+    $("keep").hidden = OLD || !web || !!c.uid || inside || quiet || !!run || $("tour").open || !(finished() || log.some((w) => w.d !== day));
     $("gBox").hidden = !web;
     /* signed in: the person's own name is the heading of Profile */
     const name = (c.uid && c.name) || "";
@@ -5815,7 +5852,7 @@
     $("pIn").hidden = !web || inside || !!c.uid;
     $("gOut").hidden = !!c.uid;
     $("gIn").hidden = !c.uid;
-    $("used").hidden = !web || inside || !!c.uid || !isFirst() || !!ins.g;
+    $("used").hidden = OLD || !web || inside || !!c.uid || !isFirst() || !!ins.g;
     $("priv").textContent = c.uid ? "Your data is on this device and in your Google backup. Other people using Gymrep cannot see it." : "Everything you enter is saved on this device only.";
     $("gGone").hidden = !c.gone;
     if (!c.uid) return;

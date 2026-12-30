@@ -735,9 +735,15 @@ dialog .row { margin-top: 16px; }
 .slip.peek .in { animation: peek 1.1s 0.5s ease-in-out; }
 @keyframes peek { 35%, 60% { transform: translateX(-72px); } }
 /* Google backup */
-#keep { margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
-#keep h2 { font-size: 22px; line-height: 1.1; }
-#keep p { margin: 4px 0 0; color: var(--soft); font-size: 15px; line-height: 1.4; }
+:is(#keep, #moved) { margin: 12px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+:is(#keep, #moved) h2 { font-size: 22px; line-height: 1.1; }
+#moved { border: 2px solid var(--ink); }
+#moved :is(p, a) { overflow-wrap: anywhere; }
+#moved #movP { color: var(--ink); }
+#moved :is(.solid, .quiet) { display: grid; place-items: center; width: 100%; min-height: 48px; margin-top: 12px; border-radius: 10px; font-weight: 600; text-align: center; text-decoration: none; }
+#moved .quiet { min-height: 44px; margin-top: 4px; text-decoration: underline; }
+#moved [hidden] { display: none; }
+:is(#keep, #moved) p { margin: 4px 0 0; color: var(--soft); font-size: 15px; line-height: 1.4; }
 #keepNo { display: block; margin: 4px auto 0; }
 /* the look Google asks for: its own four colours on white */
 .gbtn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; border: 1px solid #747775; background: #fff; color: #1f1f1f; }

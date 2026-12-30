@@ -6,11 +6,12 @@
    rev is a new random word at every backup. If it is not the one we wrote, another device was here: join first, then write. */
 const GymCloud = (() => {
   /* these values are public in every Firebase web app. docs/firestore.rules decides who can read what */
-  const HOME = "gymrep.fahadpatwary.com",
+  const HOMES = ["gymrep.alekkho.com", "gymrep.fahadpatwary.com"],
+    HERE = globalThis.location?.hostname,
     CONF = {
       apiKey: "AIzaSyDHiKEIUO_JSYg1diaQccjc3aqMlvQcmo0",
-      /* on our own address the sign-in helper is in the folder __/auth, or iPhones would block it */
-      authDomain: globalThis.location?.hostname === HOME ? HOME : "gymrep-ba325.firebaseapp.com",
+      /* on our own addresses the sign-in helper is in the folder __/auth, or iPhones would block it */
+      authDomain: HOMES.includes(HERE) ? HERE : "gymrep-ba325.firebaseapp.com",
       projectId: "gymrep-ba325",
       appId: "1:1084896123575:web:ea45a098f9ed74a03a8b32",
     },
