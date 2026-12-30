@@ -1,9 +1,9 @@
 <p align="center">
-  <a href="https://gymrep.fahadpatwary.com/"><img src="docs/banner.gif" alt="Gymrep. You lift. It counts. A small figure lifts the word GYMREP like a barbell while the reps are counted." width="100%"></a>
+  <a href="https://gymrep.alekkho.com/"><img src="docs/banner.gif" alt="Gymrep. You lift. It counts. A small figure lifts the word GYMREP like a barbell while the reps are counted." width="100%"></a>
 </p>
 
 <p align="center">
-  <a href="https://gymrep.fahadpatwary.com/"><img src="https://img.shields.io/badge/Open_the_app-ffcb1f?style=for-the-badge" alt="Open the app" height="40"></a>
+  <a href="https://gymrep.alekkho.com/"><img src="https://img.shields.io/badge/Open_the_app-ffcb1f?style=for-the-badge" alt="Open the app" height="40"></a>
 </p>
 
 <p align="center">
@@ -54,7 +54,7 @@ Counting reps, holding the weight and timing the rest is a lot to think about in
 
 ## How to start
 
-1. Open **[gymrep.fahadpatwary.com](https://gymrep.fahadpatwary.com/)** on your phone.
+1. Open **[gymrep.alekkho.com](https://gymrep.alekkho.com/)** on your phone.
 2. Add it to your home screen. The app offers this by itself, and you can also find it in **Settings → Install Gymrep**:
    - **iPhone:** in Safari, tap **Share**, then **Add to Home Screen**.
    - **Android:** in Chrome, open the menu, then tap **Install app** or **Add to Home screen**.
