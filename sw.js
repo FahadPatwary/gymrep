@@ -1,6 +1,6 @@
 /* Keeps the whole app on the device so it opens with no internet.
    IMPORTANT: change VERSION every time you change any file, or phones keep the old one. */
-const VERSION = '55';
+const VERSION = '56';
 const PREFIX = 'rep-coach-files-';
 const CACHE = PREFIX + VERSION;
 const FILES = [
@@ -17,6 +17,7 @@ const FILES = [
   'assets/fonts/barlow-500.woff2',
   'assets/fonts/barlow-600.woff2',
   'assets/fonts/barlow-condensed-700.woff2',
+  'assets/icons/alekkho.svg',
   'assets/icons/icon-180.png',
   'assets/icons/icon-192.png',
   'assets/icons/icon-512.png',

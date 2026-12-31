@@ -923,10 +923,9 @@ dialog .row { margin-top: 16px; }
 .dev h3 { margin: 0; font: 700 30px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
 .dev p { max-width: 62ch; margin: 8px 0 0; color: #d0d0d5; line-height: 1.45; }
 .dev .job { margin-top: 4px; color: var(--y); font-weight: 600; }
-.made-by { margin: 16px 0 0; text-align: center; }
-.made-by a { display: inline-block; padding: 12px 4px; color: inherit; font-weight: 600; }
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .links a { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: 12px; background: #38383c; color: #fff; font-weight: 600; text-decoration: none; }
+.firm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 20px; padding: 18px 0 4px; border-top: 1px solid #38383c; color: #d0d0d5; text-decoration: none; }
 .links svg { width: 20px; height: 20px; fill: none; stroke: var(--y); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) { .links a:hover { background: #4a4a50; } }
 @media (max-width: 480px) { .dev { flex-direction: column; gap: 14px; padding: 18px; } .dev > div { width: 100%; } .links a { flex: 1 1 auto; justify-content: center; } }
