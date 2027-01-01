@@ -66,7 +66,22 @@ const GymCloud = (() => {
     plainBody = ({ on, x, ...b }) => JSON.stringify(b),
     sorted = (x) => (Array.isArray(x) ? x.map(sorted) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])])) : x),
     /* only what makes a plan a plan: not the voice, not today's sets */
-    planText = (p) => JSON.stringify(sorted({ st: p.st || "", own: p.own || {}, nd: p.nd || 3, names: p.names || {}, gord: p.gord || 0, ...(p.wd ? { wd: p.wd } : {}), ...(p.my?.length ? { my: p.my } : {}), ...(p.pn ? { pn: p.pn } : {}) })),
+    planText = (p) => JSON.stringify(sorted({ st: p.st || "", own: p.own || {}, nd: p.nd || 3, names: p.names || {}, gord: p.gord || 0, ...(p.wd ? { wd: p.wd } : {}), ...(p.my?.length ? { my: p.my } : {}), ...(p.pn ? { pn: p.pn } : {}), ...(p.pw ? { pw: p.pw } : {}) })),
+    savedPlans = (a, b, other) => {
+      const alone = (p) => ({ ...p, my: 0, pw: "" }),
+        all = new Map([...(b.my || []), ...(a.my || [])].map((m) => [m.k, m]));
+      if (!samePlan(alone(a), alone(b)) && (other.st !== "own" || Object.keys(other.own || {}).length)) {
+        const { st = "", own = {}, nd = 3, wd, names = {}, gord, pn } = other,
+          s = { st, own, nd, wd, names, gord, pn },
+          k = "b" + hash(planText(s)),
+          base = ui.planName(other),
+          taken = [...all.values(), { name: (other === a ? b : a).pw }].map((m) => m.name);
+        let name = base;
+        for (let i = 2; taken.includes(name); i++) name = base + " " + i;
+        all.set(k, { k, t: Date.now(), name, s });
+      }
+      return [...all.values()].sort((x, y) => x.t - y.t);
+    },
     /* a phone that never changed the order of the muscles has not saved it: that is not a different plan */
     samePlan = (a, b) => planText({ ...a, gord: a.gord || b.gord }) === planText({ ...b, gord: b.gord || a.gord }),
     same = (a, b) => a === b || (!!a && !!b && JSON.stringify(sorted(parse(a, 0))) === JSON.stringify(sorted(parse(b, 1)))),
@@ -374,8 +389,8 @@ const GymCloud = (() => {
       log = joinLog(changed, there.log).filter((w) => !(dead[w.a] >= stamp(w))),
       wt = st.pw && wtHash(mine) === st.pw ? plan.wt || {} : take ? { ...mine.wt, ...plan.wt } : { ...plan.wt, ...mine.wt },
       now = take ? { ...mine, ...Object.fromEntries(["st", "stq", "own", "nd", "wd", "names", "gord", "my", "pn", "pw"].map((k) => [k, plan[k]])) } : { ...mine },
-      /* both sides changed: the plans kept under My plans come from both */
-      both = asked && [...new Map([...(plan.my || []), ...(mine.my || [])].map((m) => [m.k, m])).values()].sort((a, b) => a.t - b.t),
+      /* both sides changed: My plans gets the saved plans of both, and the plan that was not chosen */
+      both = asked && savedPlans(mine, plan, take ? mine : plan),
       body = !c.body || (!x.body && bodyHash(c.body) === bodyHash("")) ? x.body : cb.on && st.b && bodyHash(x.body) === st.b ? plainBody(cb) : plainBody(joinBody(parse(x.body, {}), cb, dead)),
       next = {
         [LOG]: JSON.stringify(log),
@@ -612,6 +627,11 @@ const GymCloud = (() => {
     start(hooks) {
       ui = hooks;
       if (!store || !/^https?:$/.test(location.protocol)) return;
+      /* since version 58 the name of a plan counts too: that alone is not a change */
+      if (st.pl && !st.pv) {
+        const p = parse(get(PART.plan), {});
+        keep({ pv: 1, ...(st.pl === hash(planText({ ...p, pw: "" })) ? { pl: hash(planText(p)) } : {}) });
+      }
       /* this device lost its data but remembers the backup: join again, never delete the cloud copy */
       const had = Object.keys(st.h || {}).length > 1;
       if (st.rev && (parse(get(PART.plan), null) === null || (had && !Array.isArray(parse(get(LOG), null))) || (st.b && st.b !== bodyHash("") && !parse(get(PART.body), null)))) keep({ ...forget(), bo: st.bo, bq: st.bq, bh: st.bh });
