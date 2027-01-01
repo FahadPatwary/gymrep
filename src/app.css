@@ -371,7 +371,7 @@ textarea { display: block; width: 100%; padding: 12px; border: 1px solid var(--s
 .bod .nd { stroke: #18181a; stroke-width: 3; stroke-linecap: round; }
 .on .bod { --bd: #18181a; --y: #fff; }
 .pick .bv { flex: none; margin-left: auto; color: var(--ink); font: 700 23px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
-.pick:has(.bv)::after { margin-left: 0; }
+.pick:has(.bv, .okb)::after { margin-left: 0; }
 .only { margin: 12px 2px; font-size: 15px; }
 #p-profile .detail .empty { margin-top: 4px; }
 .goal { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--tile); }
@@ -1055,9 +1055,9 @@ dialog .row { margin-top: 16px; }
 #todayTip { margin-bottom: 10px; font-size: 15px; }
 #todayTip:empty { display: none; }
 #list .g { min-height: 48px; }
-#list .bv svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.okc { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--y); color: #18181a; }
-.okc svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; }
+#list .full .pick b { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.okb { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-left: auto; border-radius: 8px; background: var(--y); color: #18181a; }
+.okb svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 #nextUp { margin-bottom: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
 #nextUp span { display: block; color: var(--soft); font-size: 15px; }
 #nextUp b { font: 700 22px/1.15 "Barlow Condensed", "Arial Narrow", sans-serif; overflow-wrap: anywhere; }

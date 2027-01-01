@@ -1927,28 +1927,24 @@
       (nb.length > 2 ? `<p class="more">and ${count1(nb.length - 2, "more new best")}</p>` : "")
     );
   }
-  /* what is still to do, with every group open, and one closed "Done" group under it */
+  /* every exercise keeps its place; a finished one gets a tick, like in the checklist */
   const tfolds = {};
   function todayList(l, did, now1, before) {
-    const over = l.filter((e) => did(e) >= e.sets),
-      row = (e) => {
-        const n = did(e),
-          full1 = n >= e.sets,
-          on = e.id === now1,
-          was = lastTime(e.id),
-          kg = kgOf(e),
-          mine = full1 && todays()?.s.filter((s) => s.i === e.id),
-          small = full1
-            ? mine?.length ? "Today: " + setText(bestOf(mine)) : "Done"
-            : [n && `${n} of ${e.sets} sets done`, kg && was?.w !== wt[e.id] && kg, was ? "last time: " + setText(was) : on && before && "first up"].filter(Boolean).join(", ") || (e.rest ? "rest " + span(e.rest) : "no rest");
-        return `<li class="${on ? "on" : ""}${full1 ? " full" : ""}"><button class="pick" data-p="${esc(e.id)}" aria-current="${on}" aria-label="${esc(`${e.name}: ${full(e)}; ${small}`)}">${tile(e)}<span><b>${esc(e.name)}</b>${esc(small[0].toUpperCase() + small.slice(1))}</span><i class="bv">${full1 ? CHECK : (timed(e) && e.sets === 1 ? "" : e.sets + " × ") + work(e)}</i></button>${ASK(e)}</li>`;
-      };
-    return (
-      groups(l.filter((e) => did(e) < e.sets))
-        .map(([g, x]) => `<li class="grp"><details${(tfolds[g] ?? true) ? " open" : ""}><summary class="g" data-f="${g}"><h3>${g}</h3></summary><ul>${x.map(row).join("")}</ul></details></li>`)
-        .join("") +
-      (over.length ? `<li class="grp over"><details${tfolds.Done ? " open" : ""}><summary class="g" data-f="Done"><i class="okc" aria-hidden="true">${CHECK}</i><h3>Done</h3><span>${count1(over.length, "exercise")}, ${count1(over.reduce((a, e) => a + e.sets, 0), "set")}</span></summary><ul>${over.map(row).join("")}</ul></details></li>` : "")
-    );
+    const row = (e) => {
+      const n = did(e),
+        full1 = n >= e.sets,
+        on = e.id === now1,
+        was = lastTime(e.id),
+        kg = kgOf(e),
+        mine = full1 && todays()?.s.filter((s) => s.i === e.id),
+        small = full1
+          ? mine?.length ? "Today: " + setText(bestOf(mine)) : "Done"
+          : [n && `${n} of ${e.sets} sets done`, kg && was?.w !== wt[e.id] && kg, was ? "last time: " + setText(was) : on && before && "first up"].filter(Boolean).join(", ") || (e.rest ? "rest " + span(e.rest) : "no rest");
+      return `<li class="${on ? "on" : ""}${full1 ? " full" : ""}"><button class="pick" data-p="${esc(e.id)}" aria-current="${on}" aria-label="${esc(`${e.name}: ${full(e)}; ${full1 && mine?.length ? "done, " : ""}${small}`)}">${tile(e)}<span><b>${esc(e.name)}</b>${esc(small[0].toUpperCase() + small.slice(1))}</span><i class="${full1 ? "okb" : "bv"}">${full1 ? CHECK : (timed(e) && e.sets === 1 ? "" : e.sets + " × ") + work(e)}</i></button>${ASK(e)}</li>`;
+    };
+    return groups(l)
+      .map(([g, x]) => `<li class="grp"><details${(tfolds[g] ?? true) ? " open" : ""}><summary class="g" data-f="${g}"><h3>${g}</h3>${x.every((e) => did(e) >= e.sets) ? "<span>Done</span>" : ""}</summary><ul>${x.map(row).join("")}</ul></details></li>`)
+      .join("");
   }
   /* ---------- CHECKLIST ----------
      Like a shopping list: a circle for each set, a box for the whole exercise. No voice, no timer.
