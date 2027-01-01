@@ -351,7 +351,7 @@
             <div class="head">
               <h1 tabindex="-1">My plan</h1>
               <div class="row">
-                <button id="toLib" class="line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15" /></svg>Library</button>
+                <button id="toLib" class="line"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15" /></svg>Plans</button>
                 <div id="moreWrap">
                   <button id="more" class="line" aria-label="More" aria-expanded="false" aria-controls="menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg></button>
                   <div id="menu" hidden>
@@ -409,6 +409,10 @@
                 <div class="pbar"><button id="lX"></button><h1 id="lT" tabindex="-1"></h1></div>
               </div>
               <div id="libL">
+                <ul id="lMine" class="list"></ul>
+                <button id="lNew" class="yes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>New plan</button>
+                <div id="lSafe" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5" /></svg><span id="lSafeT"></span><button id="lSafeB" class="quiet"></button></div>
+                <h2>Ready plans</h2>
                 <div id="lKinds" class="chips slide" role="group" aria-label="What do you have?"></div>
                 <ul id="lList" class="list"></ul>
               </div>
@@ -915,16 +919,45 @@
       <div id="firstP" role="group" aria-labelledby="firstT">
         <button data-v="short"><span><b>Short</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
         <button data-v="full"><span><b>Full</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
-        <button data-v="lib"><span><b>From the library</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
+        <button data-v="lib"><span><b>A ready plan</b><small></small></span><i class="rad" aria-hidden="true"></i></button>
         <button data-v="own"><span><b>My own</b><small>Start empty and add your exercises</small></span><i class="rad" aria-hidden="true"></i></button>
       </div>
       <button id="firstOk" class="yes"></button>
       <button id="firstX" class="quiet">Cancel</button>
     </dialog>
 
+    <dialog id="pm" aria-labelledby="pmT">
+      <h2 id="pmT"></h2>
+      <p id="pmS" class="soft">You use this plan now. To delete it, use another plan first.</p>
+      <div class="stack">
+        <button id="pmR" class="line">Rename</button>
+        <button id="pmC" class="line">Make a copy</button>
+        <button id="pmD" class="line bad1">Delete</button>
+        <button id="pmX" class="quiet">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="np" aria-labelledby="npT">
+      <form id="npF">
+        <h2 id="npT" tabindex="-1"></h2>
+        <label class="lab" for="npN">Name</label>
+        <input id="npN" maxlength="40" autocomplete="off" placeholder="For example: Trainer plan" />
+        <div id="npW">
+          <span class="lab">Start with</span>
+          <div id="npP" role="group" aria-label="Start with">
+            <button type="button" data-v="copy"><span><b>A copy of my plan</b><small id="npC"></small></span><i class="rad" aria-hidden="true"></i></button>
+            <button type="button" data-v="empty"><span><b>An empty plan</b><small>Add your own exercises</small></span><i class="rad" aria-hidden="true"></i></button>
+            <button type="button" data-v="paste"><span><b>A pasted plan</b><small>Paste the text from your trainer</small></span><i class="rad" aria-hidden="true"></i></button>
+          </div>
+          <p id="npS" class="soft"></p>
+        </div>
+        <div class="row"><button id="npX" type="button" class="line">Cancel</button><button id="npOk" class="yes"></button></div>
+      </form>
+    </dialog>
+
     <dialog id="cp" aria-labelledby="cpT">
       <h2 id="cpT">Which plan do you want?</h2>
-      <p>Your workouts from both places are kept.</p>
+      <p>Your workouts from both places are kept. The other plan stays in My plans.</p>
       <div class="stack">
         <button id="cpA" class="line"><b>The plan on this device</b><span id="cpMine"></span></button>
         <button id="cpB" class="line"><b>The plan in your backup</b><span id="cpSaved"></span></button>

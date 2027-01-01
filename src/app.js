@@ -135,9 +135,9 @@
     stAsk = false /* it can still be changed on Today */,
     own = {},
     done = {},
-    mine1 = [] /* My plans: plans used before, [{ k: key, t: time, name, s: { st, own, nd, wd, names, pn } }] */,
+    mine1 = [] /* My plans: every saved plan except the one in use, [{ k: key, t: time, name, s: { st, own, nd, wd, names, pn } }] */,
     planId = "" /* the plan of the library that is in use */,
-    was1Name = "" /* the name this plan had in My plans */,
+    was1Name = "" /* the name the person gave to the plan in use */,
     todo1 = {} /* checklist: what the person wants to do today, when it differs from the plan { exercise: [{ n: reps or seconds, w: kg }] } */,
     cur = "",
     dn = 1,
@@ -2107,7 +2107,7 @@
     const lib = untouched() && libPlan(planId),
       ready1 = !Object.keys(own).length;
     $("myP").hidden = $("myPc").hidden = !st || !!run || !(ready1 || lib) || finished() || log.some((w) => w.d !== day);
-    $("myPn").textContent = lib ? lib.name : { short: "Short", full: "Full", own: "Empty" }[st] || "";
+    $("myPn").textContent = was1Name || lib ? planName() : { short: "Short", full: "Full", own: "Empty" }[st] || "";
   }
   function firstCard() {
     const now1 = pick1;
@@ -2130,7 +2130,7 @@
     firstCard();
   };
   $("myPc").onclick = () => {
-    /* sets are done already, or a library plan is in use: the library keeps what was there */
+    /* sets are done already, or a ready plan is in use: My plans keeps what was there */
     if (!choosing()) return go("plan/lib");
     pick1 = st;
     firstCard();
@@ -2197,7 +2197,7 @@
     $("pname").textContent = dayName(pd);
     $("mSel").disabled = $("mOrder").disabled = !l.length;
     $("mPdf").disabled = $("mCopy").disabled = !every().length;
-    $("libS").textContent = libPlan(planId) ? "From the library: " + libPlan(planId).name : "";
+    $("libS").textContent = planName() === "My plan" ? "" : planName();
     $("pnums").innerHTML = l.length
       ? [[l.length, l.length === 1 ? "exercise" : "exercises"], [l.reduce((a, e) => a + e.sets, 0), "sets"], [Math.max(1, left(l, true)), "minutes"]].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("")
       : "";
@@ -3581,10 +3581,11 @@
   };
   $("del").onclick = () => sub && drop([sub]);
 
-  /* ---------- PLAN LIBRARY ----------
-     #plan/lib = the list, #plan/lib/<id> = one plan (plans.js), #plan/lib/my-<n> = a plan the person used before.
-     Using a plan never loses anything: the plan until now goes to "My plans", weights and history stay. */
-  const planNow = () => ({ st, own: st === "own" ? Object.fromEntries(Object.entries(own).filter(([, e]) => !e.gone)) : own, nd, wd: perWeek || undefined, names: { ...ownNames }, gord: [...gord], pn: planId || undefined }),
+  /* ---------- PLANS ----------
+     #plan/lib = all plans, #plan/lib/<id> = a ready plan (plans.js), #plan/lib/my-<n> = a saved plan of the person.
+     Using a plan never loses anything: the plan until now stays in "My plans", weights and history stay. */
+  const MOSTP = 20 /* saved plans next to the one in use. Together with the size they always fit in the backup */,
+    planNow = () => ({ st, own: st === "own" ? Object.fromEntries(Object.entries(own).filter(([, e]) => !e.gone)) : own, nd, wd: perWeek || undefined, names: { ...ownNames }, gord: [...gord], pn: planId || undefined }),
     libPlan = (id) => GymPlans.list.find((p) => p.id === id),
     myPlan = (id) => mine1.find((m) => "my-" + m.k === id),
     validLib = (s) => s === "lib" || !!libPlan(s.slice(4)) || !!myPlan(s.slice(4)),
@@ -3612,6 +3613,17 @@
     /* two plans with the same exercises, numbers and workouts */
     planKey = (l, n) => JSON.stringify([n, l.map((e) => [nameKey(e.name), e.g, e.sets, e.reps, timed(e) ? e.hold : 0, e.rest, e.d].join()).sort()]),
     untouched = () => !!libPlan(planId) && gord.join() === ORDER.join() && planKey(every(), nd) === planKey(libItems(libPlan(planId)), libPlan(planId).w.length),
+    /* what a plan is called, also the one in the backup */
+    nameOfP = (p, same) => p.pw || (libPlan(p.pn) ? libPlan(p.pn).name + (same ? "" : ", changed") : /^(short|full)$/.test(p.st) && !Object.keys(p.own || {}).length ? "Starter plan" : "My plan"),
+    planName = () => nameOfP({ st, own, pn: planId, pw: was1Name }, untouched()),
+    /* a name that no other plan has */
+    freeName = (name, but) => {
+      const taken = [...(but === "now" ? [] : [planName()]), ...mine1.filter((m) => m !== but).map((m) => m.name)].map((x) => x.toLowerCase());
+      let n = name;
+      for (let i = 2; taken.includes(n.toLowerCase()); i++) n = name.slice(0, 36) + " " + i;
+      return n;
+    },
+    tooMany = (n = mine1.length) => (n >= MOSTP || JSON.stringify(mine1).length > 280000) && (tell1(`My plans is full. Delete one of the ${mine1.length} saved plans first.`), true),
     onDay = (l, k) => l.filter((e) => e.d === "0" || e.d.includes(k)),
     minsOf = (l) => Math.max(5, Math.round(l.reduce((a, e) => a + (e.g === "Warm-up" ? 0 : 60) + e.sets * (5 + e.rest + e.reps * order(e).reduce((x, k) => x + secs(e, k), 0)), 0) / 300) * 5),
     /* one shape for a ready plan and for a plan of the person */
@@ -3629,33 +3641,57 @@
     const one = sub !== "lib" && libView(sub.slice(4));
     $("libL").hidden = !!one;
     $("libO").hidden = !one;
-    $("lX").setAttribute("aria-label", one ? "Back to the library" : "Close");
+    $("lX").setAttribute("aria-label", one ? "Back to all plans" : "Close");
     $("lX").innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${one ? "M15 5l-7 7 7 7" : "M5 5l14 14M19 5L5 19"}" /></svg>`;
-    $("lT").textContent = one ? one.name : "Plan library";
+    $("lT").textContent = one ? one.name : "Plans";
     one ? drawPlan1(one) : drawPlans();
   }
+  const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" /></svg>';
   function drawPlans() {
-    const kinds = [["", "All"], ...(mine1.length ? [["my", "My plans"]] : []), ...Object.entries(GymPlans.AT)];
-    if (!kinds.some(([k]) => k === libAt)) libAt = "";
+    const kinds = [["", "All"], ...Object.entries(GymPlans.AT)],
+      main = (l) => l.find((e) => !/Warm-up|Cardio/.test(e.g)) || l[0] || { name: "", g: "Chest" },
+      /* k = the key of a saved plan, "now" = the plan in use */
+      mine = (k, name, n, l) =>
+        `<li${k === "now" ? ' class="on"' : ""}><button class="pick" data-l="${k === "now" ? k : "my-" + k}"><span class="pic">${picOf(main(l).name, main(l).g)}</span><span><b>${esc(name)}${k === "now" ? '<i class="now">In use</i>' : ""}</b>${count1(n, "workout")}, ${l.length ? count1(l.length, "exercise") : "no exercises yet"}</span></button><button class="dots" data-m="${k}" aria-label="Change ${esc(name)}">${DOTS}</button></li>`;
+    $("lMine").innerHTML =
+      `<li class="grp"><div class="g"><h3>My plans</h3><span>${count1(mine1.length + 1, "plan")}</span></div><ul>` +
+      mine("now", planName(), nd, every()) +
+      [...mine1].reverse().map((m) => mine(m.k, m.name, m.s.nd, everyOf(m.s.st, m.s.own))).join("") +
+      "</ul></li>";
+    planSafe();
     $("lKinds").innerHTML = kinds.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === libAt}">${t}</button>`).join("");
-    const row = (id, name, small, pic, using) =>
-      `<li${using ? ' class="on"' : ""}><button class="pick chev" data-l="${id}"><span class="pic">${picOf(pic.name, pic.g)}</span><span><b>${esc(name)}${using ? '<i class="now">In use</i>' : ""}</b>${small}</span></button></li>`;
     $("lList").innerHTML = kinds
       .slice(1)
       .filter(([k]) => !libAt || k === libAt)
-      .map(([k, t]) => {
-        const rows =
-          k === "my"
-            ? [...mine1].reverse().map((m) => {
-                const l = everyOf(m.s.st, m.s.own),
-                  v = l.find((e) => !/Warm-up|Cardio/.test(e.g)) || l[0];
-                return row("my-" + m.k, m.name, `${count1(m.s.nd, "workout")}, ${count1(l.length, "exercise")}. Saved ${dateText(m.t, { day: "numeric", month: "short" })}`, v);
-              })
-            : GymPlans.list.filter((p) => p.at === k).map((p) => row(p.id, p.name, `${p.level}, ${p.days} days a week`, byKey.get(nameKey(p.pic)), p.id === planId));
-        return `<li class="grp"><div class="g"><h3>${t}</h3></div><ul>${rows.join("")}</ul></li>`;
-      })
+      .map(([k, t]) => `<li class="grp"><div class="g"><h3>${t}</h3></div><ul>${GymPlans.list
+        .filter((p) => p.at === k)
+        .map((p) => ((x) => `<li><button class="pick chev" data-l="${p.id}"><span class="pic">${picOf(x.name, x.g)}</span><span><b>${esc(p.name)}</b>${p.level}, ${p.days} days a week</span></button></li>`)(byKey.get(nameKey(p.pic))))
+        .join("")}</ul></li>`)
       .join("");
   }
+  /* says honestly where the plans are */
+  function planSafe() {
+    const c = GymCloud.st,
+      s = GymCloud.state,
+      n = mine1.length + 1,
+      off = !c.uid || s === "kill",
+      wait = !off && (!c.rev || GymCloud.unsaved().includes("changes in your plan")),
+      [text, todo] = off
+        ? [`Your ${n === 1 ? "plan is" : "plans are"} only on this ${device}. A backup keeps ${n === 1 ? "it" : "them"} safe if you lose it.`, "Turn on backup"]
+        : s === "sign"
+          ? ["The backup has stopped. Sign in again to go on.", "Sign in"]
+          : s === "work"
+            ? ["Backing up…", ""]
+            : wait
+              ? [`Your last changes are not in the backup yet.${navigator.onLine ? "" : " There is no internet."}`, navigator.onLine ? "Back up now" : ""]
+              : [n === 1 ? "Your plan is in your Google backup." : `All ${n} plans are in your Google backup.`, ""];
+    $("lSafe").hidden = !/^https?:$/.test(location.protocol);
+    $("lSafe").classList.toggle("ok", !off && !wait && !/^(sign|work)$/.test(s));
+    $("lSafeT").textContent = text;
+    $("lSafeB").textContent = todo;
+    $("lSafeB").hidden = !todo;
+  }
+  $("lSafeB").onclick = () => (!GymCloud.st.uid ? gSign() : $("gNow").click());
   function drawPlan1(v) {
     const { p, m, l, n } = v,
       ks = Array.from({ length: n }, (_, i) => String(i + 1)),
@@ -3665,17 +3701,17 @@
       lo = Math.min(...times),
       hi = Math.max(...times);
     $("libO").innerHTML =
-      (p ? `<p class="lead">${p.text}</p>` : `<p class="lead">You used this plan until ${dateText(m.t, { day: "numeric", month: "long" })}.</p>`) +
+      (p ? `<p class="lead">${p.text}</p>` : `<p class="lead">Saved on ${dateText(m.t, { day: "numeric", month: "long" })}.</p>`) +
       `<div class="stats sum3"><div><b>${n}</b><span>${n === 1 ? "workout" : "workouts"}</span></div><div><b>${p ? p.days : m.s.wd || n}</b><span>days a week</span></div><div><b>${lo === hi ? lo : lo + " to " + hi}</b><span>minutes</span></div></div>` +
       (p ? `<p class="tip"><b>${p.level}.</b> ${p.note}</p>` : "") +
       ks
-        .map((k) => `<div class="grp"><div class="g"><h3>Workout ${k}</h3><span>${esc(v.names[k] || autoName(k, onDay(l, k)))}</span></div><ul>${onDay(l, k)
+        .map((k) => `<div class="grp"><div class="g"><h3>Workout ${k}</h3><span>${l.length ? esc(v.names[k] || autoName(k, onDay(l, k))) : "No exercises yet"}</span></div><ul>${onDay(l, k)
           .map((e) => `<li><div class="pick">${tile(e)}<span><b>${esc(e.name)}</b>${e.sets} × ${work(e)}${timed(e) ? "" : " reps"}</span></div><button class="ask" data-how="${esc(e.name)}" aria-label="How to do ${esc(e.name)}"><i>?</i></button></li>`)
           .join("")}</ul></div>`)
         .join("") +
       (p
         ? `<div class="src"><h3 class="lab">Based on this advice</h3><ul>${p.src.map((s) => `<li><a href="${GymPlans.SOURCES[s][1]}" target="_blank" rel="noopener">${GymPlans.SOURCES[s][0]}</a></li>`).join("")}</ul><p class="soft">Gymrep made this plan. These organisations did not check it. Pain, illness or pregnancy? Ask a doctor first.</p></div>`
-        : '<button id="lDel" class="quiet">Delete this plan</button>') +
+        : '<button id="lMore" class="quiet">Rename, copy or delete</button>') +
       `<div class="pfoot lfoot">${p?.extra ? '<button id="lAdd" class="line">Add to my plan</button>' : ""}<button id="lUse" class="yes"${same ? " disabled" : ""}>${same ? "You use this plan" : using ? "Start it fresh" : "Use this plan"}</button></div>`;
   }
   $("lX").onclick = () => go(sub === "lib" ? "plan" : "plan/lib");
@@ -3690,19 +3726,144 @@
     const b = v.target.closest("[data-l]");
     if (b) go("plan/lib/" + b.dataset.l);
   };
+  $("lMine").onclick = (v) => {
+    const b = v.target.closest("[data-l]"),
+      m = v.target.closest("[data-m]");
+    if (m) return planMenu(m.dataset.m);
+    if (b) go(b.dataset.l === "now" ? "plan" : "plan/lib/" + b.dataset.l);
+  };
   $("libO").onclick = (v) => {
     const how = v.target.closest("[data-how]")?.dataset.how,
       view = libView(sub.slice(4));
     if (how) return askEg(view.l.find((e) => e.name === how));
     if (v.target.id === "lUse") usePlan(view);
     if (v.target.id === "lAdd") addPlan(view.p);
-    if (v.target.id === "lDel" && confirm(`Delete "${view.name}" from My plans? Your history stays.`)) {
-      mine1 = mine1.filter((m) => m !== view.m);
-      save();
-      go("plan/lib");
-      tell1("Plan deleted.");
-    }
+    if (v.target.id === "lMore") planMenu(view.m.k);
   };
+  /* ---------- rename, copy, delete, new ---------- */
+  let pmK = "", // the plan of the small menu: "now" or the key of a saved plan
+    npHow = ""; // "New plan" starts with: copy, empty or paste. "" = the window only renames
+  const pmPlan = () => mine1.find((m) => m.k === pmK),
+    after1 = () => {
+      save();
+      list();
+      if (page === "plan" && /^lib/.test(sub)) drawLib();
+    };
+  function planMenu(k) {
+    pmK = k;
+    $("pmT").textContent = k === "now" ? planName() : pmPlan().name;
+    $("pmD").hidden = k === "now";
+    $("pmS").hidden = k !== "now";
+    $("pm").showModal();
+  }
+  $("pmX").onclick = () => $("pm").close();
+  $("pmR").onclick = () => {
+    $("pm").close();
+    nameWin("");
+  };
+  $("pmC").onclick = () => {
+    $("pm").close();
+    if (tooMany()) return;
+    const m = pmPlan(),
+      t = Date.now(),
+      name = freeName((m ? m.name : planName()).slice(0, 35) + " copy");
+    mine1 = [...mine1, { k: t.toString(36), t, name, s: JSON.parse(JSON.stringify({ ...(m ? m.s : planNow()), pn: undefined })) }];
+    after1();
+    tell1(`"${name}" is in My plans.`);
+  };
+  $("pmD").onclick = () => {
+    const m = pmPlan();
+    $("pm").close();
+    mine1 = mine1.filter((x) => x !== m);
+    after1();
+    if (sub !== "lib") go("plan/lib");
+    offerUndo(`"${m.name}" deleted. Your history stays.`, () => {
+      if (!mine1.some((x) => x.k === m.k)) mine1 = [...mine1, m].sort((a, b) => a.t - b.t);
+      after1();
+    });
+  };
+  function nameWin(how) {
+    npHow = how;
+    $("npT").textContent = how ? "New plan" : "Rename plan";
+    $("npN").value = how ? "" : pmK === "now" ? planName() : pmPlan().name;
+    $("npW").hidden = !how;
+    $("npOk").textContent = how ? "Create plan" : "Save";
+    if (how) newHow(how);
+    $("np").showModal();
+    /* a phone keyboard would cover the choices of a new plan */
+    if (how && matchMedia("(pointer: coarse)").matches) return $("npT").focus();
+    $("npN").focus();
+    $("npN").select();
+  }
+  function newHow(how) {
+    npHow = how;
+    for (const b of $("npP").children) b.setAttribute("aria-pressed", b.dataset.v === how);
+    $("npC").textContent = `${planName()}. Change it as you like`;
+    $("npP").firstElementChild.hidden = !every().length;
+    $("npS").textContent = !every().length && !was1Name ? "" : untouched() && !was1Name ? "The plan you use now stays under Ready plans." : "The plan you use now stays in My plans.";
+  }
+  $("lNew").onclick = () => {
+    if (run) return tell1("Finish or stop the set or rest before changing the plan.");
+    if (!tooMany()) nameWin(every().length ? "copy" : "empty");
+  };
+  $("npP").onclick = (v) => {
+    const b = v.target.closest("[data-v]");
+    if (b) newHow(b.dataset.v);
+  };
+  $("npX").onclick = () => $("np").close();
+  $("npF").onsubmit = (v) => {
+    v.preventDefault();
+    const typed1 = $("npN").value.trim().replace(/\s+/g, " ");
+    $("np").close();
+    if (npHow) return newPlan(typed1, npHow);
+    const m = pmPlan(),
+      old = m ? m.name : planName();
+    if (!typed1 || typed1 === old) return;
+    const name = freeName(typed1, m || "now");
+    m ? (mine1 = mine1.map((x) => (x === m ? { ...m, name } : x))) : (was1Name = name);
+    after1();
+    tell1(name === typed1 ? "Plan renamed." : `Another plan has this name, so this one is "${name}".`);
+  };
+  /* everything that changes when another plan is used, to take it back */
+  function planUndo() {
+    const was = { st, stAsk, own, nd, dn, pd, cur, perWeek, ownNames, mine1, planId, todo1, gord, was1Name };
+    return () => {
+      ({ st, stAsk, own, nd, dn, pd, cur, perWeek, ownNames, mine1, planId, todo1, gord, was1Name } = was);
+      after1();
+      draw();
+    };
+  }
+  /* the plan in use goes to My plans. JSON: the saved one must not change with the one in use */
+  function putAway(t) {
+    mine1 = [...mine1, { k: t.toString(36), t, name: freeName(planName(), "now"), s: JSON.parse(JSON.stringify(planNow())) }];
+  }
+  function newPlan(name, how) {
+    if (run) return tell1("Finish or stop the set or rest before changing the plan.");
+    const undo = planUndo();
+    if ((every().length || was1Name) && (was1Name || !untouched())) putAway(Date.now());
+    was1Name = freeName(name || "New plan", "now");
+    planId = "";
+    stAsk = false;
+    todo1 = {};
+    if (how === "copy") own = JSON.parse(JSON.stringify(own));
+    else {
+      st = "own";
+      own = {};
+      nd = 3;
+      perWeek = 0;
+      ownNames = {};
+      gord = [...ORDER];
+      dn = pd = 1;
+      cur = "";
+    }
+    after1();
+    draw();
+    go(how === "paste" ? "plan/paste" : "plan");
+    offerUndo(`You use "${was1Name}" now.`, () => {
+      undo();
+      go("plan");
+    });
+  }
   /* an exercise keeps the id it had before, in this plan, in a saved one or in the history: so its weight and its progress go on */
   function idsByName() {
     const m = new Map(),
@@ -3715,20 +3876,14 @@
   }
   function usePlan(v) {
     if (run) return tell1("Finish or stop the set or rest before changing the plan.");
-    const was = { st, stAsk, own, nd, dn, pd, cur, perWeek, ownNames, mine1, planId, todo1, gord, was1Name },
-      l = every(),
+    const undo = planUndo(),
       /* nothing to keep: no exercises, a ready plan without changes, or a new person who has not chosen yet */
-      keep = l.length && !untouched() && !(stAsk && !log.length && !Object.keys(own).length);
-    if (keep && mine1.length - (v.m ? 1 : 0) >= 12) return tell1("My plans is full. Delete one of the 12 plans there first.");
+      keep = was1Name || (every().length && !untouched() && !(stAsk && !log.length && !Object.keys(own).length));
+    if (keep && tooMany(mine1.length - (v.m ? 1 : 0))) return;
     const ids = idsByName(),
       t = Date.now();
     mine1 = mine1.filter((m) => m !== v.m);
-    if (keep) {
-      const base1 = libPlan(planId) ? libPlan(planId).name + ", changed" : was1Name || "My plan";
-      let name = base1;
-      for (let i = 2; mine1.some((m) => m.name === name); i++) name = base1 + " " + i;
-      mine1 = [...mine1, { k: t.toString(36), t, name, s: planNow() }];
-    }
+    if (keep) putAway(t);
     if (v.p) {
       const used = new Set();
       own = {};
@@ -3752,23 +3907,17 @@
       ownNames = { ...v.m.s.names };
       if (v.m.s.gord?.length === ORDER.length) gord = [...v.m.s.gord];
       planId = v.m.s.pn || "";
-      was1Name = planId ? "" : v.m.name;
+      was1Name = v.m.name;
     }
     stAsk = false;
     dn = pd = 1;
     cur = "";
     todo1 = {};
-    const show = () => {
-      save();
-      list();
-      draw();
-    };
-    show();
+    save();
+    list();
+    draw();
     go("plan");
-    offerUndo(`You use ${v.name} now.${keep ? " The old plan is under My plans." : ""}`, () => {
-      ({ st, stAsk, own, nd, dn, pd, cur, perWeek, ownNames, mine1, planId, todo1, gord, was1Name } = was);
-      show();
-    });
+    offerUndo(`You use ${v.name} now.${keep ? " The old plan is in My plans." : ""}`, undo);
   }
   /* a small plan next to the one the person has: its workouts take turns in the chosen workouts */
   let adDays = "0";
@@ -5838,6 +5987,7 @@
       web = /^https?:$/.test(location.protocol),
       quiet = c.n > 1 || (c.n && Date.now() - c.t < 14 * 864e5);
     drawMoved();
+    if (page === "plan" && sub === "lib") planSafe();
     $("keep").hidden = OLD || !web || !!c.uid || inside || quiet || !!run || $("tour").open || !(finished() || log.some((w) => w.d !== day));
     $("gBox").hidden = !web;
     /* signed in: the person's own name is the heading of Profile */
@@ -5966,6 +6116,7 @@
     /* the same account, but its backup was deleted on another device. true = make a new one */
     askNew: async (mail) => (await ask3({ t: "Start a new backup?", p: `The backup of <b>${esc(mail)}</b> was deleted on another device.`, a: ["Start a new backup", "Saves this device's plan and history again"], b: ["Do not back up", "Everything stays only on this device"] })) === "a",
     /* two different plans: the person decides. true = the one from the backup */
+    planName: (p) => nameOfP(p, true),
     askPlan: (mine, there, at) =>
       new Promise((ok) => {
         $("cpMine").textContent = planSay(mine);
