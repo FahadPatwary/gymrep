@@ -5805,7 +5805,7 @@
   const OLD = location.hostname === "gymrep.fahadpatwary.com",
     NEW = "gymrep.alekkho.com";
   function drawMoved() {
-    $("moved").hidden = !OLD || !!run;
+    $("movC").hidden = !OLD || !!run;
     if (!OLD) return;
     const c = GymCloud.st,
       s = GymCloud.state,
